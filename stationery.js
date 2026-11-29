@@ -221,18 +221,12 @@ const views = {
     map: document.getElementById('view-map'),
     list: document.getElementById('view-list'),
     event: document.getElementById('view-event'),
-    add: document.getElementById('view-add'),
-    coming: document.getElementById('view-coming')
+    add: document.getElementById('view-add')
 };
 btns.forEach(btn => {
     btn.addEventListener('click', (e) => {
         const tab = btn.dataset.tab;
-        if (tab === 'coming') {
-            e.preventDefault();
-            e.stopPropagation();
-            return;
-        }
-
+        
         btns.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
 
