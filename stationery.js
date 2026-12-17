@@ -120,18 +120,22 @@ function updateMap(shops) {
             const remarkText = currentLang === 'en' ? s.Remark_en : s.Remark;
             
             const igIconHtml = createIcon('ig').outerHTML;
-            const webIconHtml = createIcon('web').outerHTML;
-            const linkBtn = s.IG ? `<a href="${s.IG}" target="_blank" style="padding: 4px; display: flex; justify-content: center; align-items: center; text-decoration:none; transition: opacity 0.2s;" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=1">
+            const blogIconHtml = createIcon('blog').outerHTML;
+            const linkBtn = s.IG ? `<a href="${s.IG}" target="_blank" rel="noopener noreferrer" title="Instagram" style="padding: 4px; display: flex; justify-content: center; align-items: center; text-decoration:none; transition: opacity 0.2s;" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=1">
                 ${igIconHtml}
             </a>` : '';
+            const blogBtn = s.Blog ? `<a href="${s.Blog}" target="_blank" rel="noopener noreferrer" title="Blog / Article" style="padding: 4px; display: flex; justify-content: center; align-items: center; text-decoration:none; transition: opacity 0.2s;" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=1">
+                ${blogIconHtml}
+            </a>` : '';
 
-            const navBtn = s.MapSite ? `<a href="${s.MapSite}" target="_blank" style="flex: 1; gap: 5px; padding: 6px; background:#6e380b; color:#fff; text-decoration:none; border-radius:4px; font-size: 12px; display: flex; justify-content: center; align-items: center; box-sizing:border-box;">
+            const navBtn = s.MapSite ? `<a href="${s.MapSite}" target="_blank" rel="noopener noreferrer" style="flex: 1; gap: 5px; padding: 6px; background:#6e380b; color:#fff; text-decoration:none; border-radius:4px; font-size: 12px; display: flex; justify-content: center; align-items: center; box-sizing:border-box;">
                 ${navText}
             </a>` : '';
             const buttonsHtml = `
                 <div style="display: flex; gap: 8px; width: 100%; box-sizing: border-box;">
                     ${navBtn}
                     ${linkBtn}
+                    ${blogBtn}
                 </div>
             `;
 
@@ -536,7 +540,7 @@ async function loadShops() {
             "MapSite": row.c[16]?.v || "",
             "Lat": row.c[17]?.v || "", 
             "Lng": row.c[18]?.v || "",
-            "Blog": row.c[19]?.v || ""
+            "Blog": (row.c[19]?.v || "").toString().trim()
         }));
 
         if (rawShops.length > 0 && rawShops[0].Name === "Name") {
