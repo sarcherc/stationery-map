@@ -4,6 +4,108 @@ let myMap = null;
 let markersLayer = null;
 
 let allMarkers = [];
+let shareManifest = {};
+let highlightedShopKey = '';
+
+function getShopKey(shop) {
+    return `${(shop.Name || '').trim()}|${(shop.Address || '').trim()}`;
+}
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getShopShareUrl(shop) {
+    const baseUrl = window.location.origin + window.location.pathname;
+    if (shop._slug) {
+        return new URL(`share/${shop._slug}.html`, baseUrl).href;
+    }
+    return new URL(`?shop=${encodeURIComponent(shop._key || getShopKey(shop))}`, baseUrl).href;
+}
+
+function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+            document.execCommand('copy');
+            resolve();
+        } catch (err) {
+            reject(err);
+        } finally {
+            ta.remove();
+        }
+    });
+}
+
+function showShareToast(message) {
+    let toast = document.getElementById('share-toast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'share-toast';
+        toast.className = 'share-toast';
+        document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add('visible');
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => {
+        toast.classList.remove('visible');
+    }, 2200);
+}
+
+function fallbackCopyShareLink(shareUrl) {
+    const t = translations[currentLang] || translations.zh;
+    copyTextToClipboard(shareUrl)
+        .then(() => showShareToast(t.shareCopied || '已複製分享連結！'))
+        .catch(() => window.prompt(t.shareCopyLink || '複製連結', shareUrl));
+}
+
+function shareShop(shop) {
+    const shareUrl = getShopShareUrl(shop);
+    const zhName = shop['Name'] || '';
+    const enName = shop['Name(English)'] || '';
+    const displayName = (currentLang === 'en' && enName)
+        ? enName
+        : (enName && enName !== zhName ? `${zhName} ${enName}` : zhName);
+    const address = (currentLang === 'en' && shop['Address_en']) ? shop['Address_en'] : (shop['Address'] || '');
+    const category = (currentLang === 'en' && shop['Category_en']) ? shop['Category_en'] : (shop['Category'] || '');
+
+    const shareTitle = `${displayName}｜${currentLang === 'en' ? 'HK Indie Stationery Map' : '香港文具小店地圖'}`;
+    const shareText = [displayName, category, address].filter(Boolean).join(' · ');
+
+    if (typeof navigator.share === 'function') {
+        navigator.share({ title: shareTitle, text: shareText, url: shareUrl }).catch((err) => {
+            if (err && err.name === 'AbortError') return;
+            fallbackCopyShareLink(shareUrl);
+        });
+        return;
+    }
+
+    fallbackCopyShareLink(shareUrl);
+}
+
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.map-share-btn');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const key = btn.getAttribute('data-shop-key');
+    const shop = rawShops.find(s => s._key === key);
+    if (shop) shareShop(shop);
+});
 
 // 1. 全域只 Declare 一次圖片路徑 (統一管理，以後改圖/加類別淨係改呢度)
 const GLOBAL_CATEGORY_PINS = {
@@ -100,6 +202,7 @@ function initMap() {
 function updateMap(shops) {
     if (!myMap) initMap();
     markersLayer.clearLayers(); //Clear
+    allMarkers = [];
 
     shops.forEach(s => {
         if (s.Lat && s.Lng) {
@@ -120,18 +223,28 @@ function updateMap(shops) {
             const remarkText = currentLang === 'en' ? s.Remark_en : s.Remark;
             
             const igIconHtml = createIcon('ig').outerHTML;
-            const webIconHtml = createIcon('web').outerHTML;
-            const linkBtn = s.IG ? `<a href="${s.IG}" target="_blank" style="padding: 4px; display: flex; justify-content: center; align-items: center; text-decoration:none; transition: opacity 0.2s;" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=1">
+            const blogIconHtml = createIcon('blog').outerHTML;
+            const shareIconHtml = createIcon('share').outerHTML;
+            const shareLabel = (translations[currentLang] && translations[currentLang].shareBtn) || 'Share';
+            const linkBtn = s.IG ? `<a href="${s.IG}" target="_blank" rel="noopener noreferrer" title="Instagram" style="padding: 4px; display: flex; justify-content: center; align-items: center; text-decoration:none; transition: opacity 0.2s;" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=1">
                 ${igIconHtml}
             </a>` : '';
+            const blogBtn = s.Blog ? `<a href="${s.Blog}" target="_blank" rel="noopener noreferrer" title="Blog / Article" style="padding: 4px; display: flex; justify-content: center; align-items: center; text-decoration:none; transition: opacity 0.2s;" onmouseover="this.style.opacity=0.7" onmouseout="this.style.opacity=1">
+                ${blogIconHtml}
+            </a>` : '';
+            const shareBtn = `<button type="button" class="map-share-btn" data-shop-key="${escapeHtml(s._key)}" title="${escapeHtml(shareLabel)}" aria-label="${escapeHtml(shareLabel)}">
+                ${shareIconHtml}
+            </button>`;
 
-            const navBtn = s.MapSite ? `<a href="${s.MapSite}" target="_blank" style="flex: 1; gap: 5px; padding: 6px; background:#6e380b; color:#fff; text-decoration:none; border-radius:4px; font-size: 12px; display: flex; justify-content: center; align-items: center; box-sizing:border-box;">
+            const navBtn = s.MapSite ? `<a href="${s.MapSite}" target="_blank" rel="noopener noreferrer" style="flex: 1; gap: 5px; padding: 6px; background:#6e380b; color:#fff; text-decoration:none; border-radius:4px; font-size: 12px; display: flex; justify-content: center; align-items: center; box-sizing:border-box;">
                 ${navText}
             </a>` : '';
             const buttonsHtml = `
                 <div style="display: flex; gap: 8px; width: 100%; box-sizing: border-box;">
                     ${navBtn}
                     ${linkBtn}
+                    ${blogBtn}
+                    ${shareBtn}
                 </div>
             `;
 
@@ -270,14 +383,37 @@ function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)') {
     svg.setAttribute('width', '18'); svg.setAttribute('height', '18'); svg.setAttribute('viewBox', '0 0 24 24');
     svg.style.transition = 'stroke 0.2s ease, fill 0.2s ease';
 
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    
     // 統一設定 (所有 Icon 都用得著)
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', strokeColor);
-    svg.setAttribute('stroke-width', '2'); 
-    svg.setAttribute('stroke-linecap', 'round'); 
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
+
+    if (type === 'share') {
+        const coords = [
+            [18, 5, 3],
+            [6, 12, 3],
+            [18, 19, 3]
+        ];
+        coords.forEach(([cx, cy, r]) => {
+            const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', r);
+            svg.appendChild(c);
+        });
+        [
+            [8.59, 13.51, 15.42, 17.49],
+            [15.41, 6.51, 8.59, 10.49]
+        ].forEach(([x1, y1, x2, y2]) => {
+            const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            l.setAttribute('x1', x1); l.setAttribute('y1', y1);
+            l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+            svg.appendChild(l);
+        });
+        return svg;
+    }
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
 
     if (type === 'ig') {
         path.setAttribute('d', 'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm5 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm6.5-.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z');
@@ -452,7 +588,13 @@ const cardsEl = document.getElementById('cards');
 function renderCards(shops) {
     cardsEl.innerHTML = '';
     shops.forEach((s, idx) => {
-        const card = document.createElement('div'); card.className = 'card'; card.dataset.index = idx;
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.dataset.index = idx;
+        card.dataset.shopKey = s._key || '';
+        if (highlightedShopKey && s._key === highlightedShopKey) {
+            card.classList.add('card-highlight');
+        }
 
         const logo = document.createElement('div'); logo.className = 'logo-wrap';
         if (s.Logo) { const img = document.createElement('img'); img.src = s.Logo; img.alt = `${safeText(s['Name'])} logo`; logo.appendChild(img); }
@@ -475,6 +617,18 @@ function renderCards(shops) {
         if (s['Website']) { const aWeb = document.createElement('a'); aWeb.href = s['Website']; aWeb.target = '_blank'; aWeb.rel = 'noopener noreferrer'; aWeb.title = 'Website'; aWeb.appendChild(createIcon('web', '#1e88e5')); links.appendChild(aWeb); }
         if (s['IG']) { const aIg = document.createElement('a'); aIg.href = s['IG']; aIg.target = '_blank'; aIg.rel = 'noopener noreferrer'; aIg.title = 'Instagram'; aIg.appendChild(createIcon('ig', '#e4405f')); links.appendChild(aIg); }
         if (s['Blog']) { const aBlog = document.createElement('a'); aBlog.href = s['Blog']; aBlog.target = '_blank'; aBlog.rel = 'noopener noreferrer'; aBlog.title = 'Blog / Article'; aBlog.appendChild(createIcon('blog', '#e67e22')); links.appendChild(aBlog); }
+        const btnShare = document.createElement('button');
+        btnShare.type = 'button';
+        btnShare.className = 'share-btn';
+        const shareLabel = (translations[currentLang] && translations[currentLang].shareBtn) || 'Share';
+        btnShare.title = shareLabel;
+        btnShare.setAttribute('aria-label', shareLabel);
+        btnShare.appendChild(createIcon('share', '#6e380b'));
+        btnShare.addEventListener('click', (e) => {
+            e.stopPropagation();
+            shareShop(s);
+        });
+        links.appendChild(btnShare);
 
         body.appendChild(h3); body.appendChild(en); body.appendChild(addr); body.appendChild(cat); body.appendChild(links);
 
@@ -489,7 +643,7 @@ function renderCards(shops) {
         card.appendChild(logo); card.appendChild(body);
 
         card.addEventListener('click', (e) => {
-            if (e.target.closest('.links a')) return;
+            if (e.target.closest('.links a, .links button')) return;
             if (s['MapSite']) { window.open(s['MapSite'], '_blank'); }
         });
 
@@ -501,8 +655,14 @@ async function loadShops() {
     const url = 'https://docs.google.com/spreadsheets/d/1q1OCwmfDULPzFwB-X6hobEqiz7QTJkyO/gviz/tq?tqx=out:json';
 
     try {
-        const res = await fetch(url);
+        const [res, manifestRes] = await Promise.all([
+            fetch(url),
+            fetch('./share/manifest.json', { cache: 'no-cache' }).catch(() => null)
+        ]);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (manifestRes && manifestRes.ok) {
+            shareManifest = await manifestRes.json().catch(() => ({}));
+        }
         const text = await res.text();
         
         let jsonText = text
@@ -513,25 +673,30 @@ async function loadShops() {
         const data = JSON.parse(jsonText);
         const rows = data.table?.rows || [];
 
-        rawShops = rows.map(row => ({
-            "Name": row.c[2]?.v || "",
-            "Name(English)": row.c[3]?.v || "",
-            "Logo": row.c[4]?.v || "",
-            "Address": row.c[5]?.v || "",
-            "Address_en": row.c[6]?.v || "",
-            "District": row.c[7]?.v || "",
-            "District_en": row.c[8]?.v || "",
-            "Website": row.c[9]?.v || "",
-            "IG": row.c[10]?.v || "",
-            "Category": row.c[11]?.v || "",
-            "Category_en": row.c[12]?.v || "",
-            "Remark": row.c[13]?.v || "",
-            "Remark_en": row.c[14]?.v || "",
-            "MapSite": row.c[16]?.v || "",
-            "Lat": row.c[17]?.v || "", 
-            "Lng": row.c[18]?.v || "",
-            "Blog": row.c[19]?.v || ""
-        }));
+        rawShops = rows.map(row => {
+            const shop = {
+                "Name": (row.c[2]?.v || "").toString().trim(),
+                "Name(English)": (row.c[3]?.v || "").toString().trim(),
+                "Logo": (row.c[4]?.v || "").toString().trim(),
+                "Address": (row.c[5]?.v || "").toString().trim(),
+                "Address_en": (row.c[6]?.v || "").toString().trim(),
+                "District": (row.c[7]?.v || "").toString().trim(),
+                "District_en": (row.c[8]?.v || "").toString().trim(),
+                "Website": (row.c[9]?.v || "").toString().trim(),
+                "IG": (row.c[10]?.v || "").toString().trim(),
+                "Category": (row.c[11]?.v || "").toString().trim(),
+                "Category_en": (row.c[12]?.v || "").toString().trim(),
+                "Remark": (row.c[13]?.v || "").toString().trim(),
+                "Remark_en": (row.c[14]?.v || "").toString().trim(),
+                "MapSite": (row.c[16]?.v || "").toString().trim(),
+                "Lat": row.c[17]?.v || "", 
+                "Lng": row.c[18]?.v || "",
+                "Blog": (row.c[19]?.v || "").toString().trim()
+            };
+            shop._key = getShopKey(shop);
+            shop._slug = shareManifest[shop._key] || '';
+            return shop;
+        });
 
         if (rawShops.length > 0 && rawShops[0].Name === "Name") {
             rawShops.shift();
@@ -570,8 +735,34 @@ async function loadShops() {
         });
 
         applyAndRender();
+        handleInitialDeepLink();
     } catch (err) {
         console.error('Fail to load Google Sheet data:', err);
+    }
+}
+
+function handleInitialDeepLink() {
+    const params = new URLSearchParams(window.location.search);
+    const shopParam = (params.get('shop') || '').trim();
+    if (!shopParam) return;
+
+    const targetShop = rawShops.find(s =>
+        (s._slug && s._slug === shopParam) ||
+        s._key === shopParam ||
+        s.Name === shopParam ||
+        s['Name(English)'] === shopParam
+    );
+    if (!targetShop) return;
+
+    highlightedShopKey = targetShop._key;
+    renderCards(currentShops);
+
+    const targetMarker = allMarkers.find(m => m.shopData && m.shopData._key === targetShop._key);
+    if (targetMarker && myMap && markersLayer) {
+        markersLayer.zoomToShowLayer(targetMarker, () => {
+            myMap.setView(targetMarker.getLatLng(), Math.max(myMap.getZoom(), 16));
+            targetMarker.openPopup();
+        });
     }
 }
 

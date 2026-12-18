@@ -37,7 +37,10 @@ const translations = {
         aboutMeDesc1: "喜歡文字、剪貼紀錄。<br>喜歡整理資料、整理空間，但比較懶。<br>熱愛文具，鍾意買買買。<br>",
         aboutMeLink: "關於我",
         aboutMeInsNote: " - 多文具少說話",
-        aboutMeThrNote: " - 多說話少文具"
+        aboutMeThrNote: " - 多說話少文具",
+        shareBtn: "分享小店",
+        shareCopyLink: "複製連結",
+        shareCopied: "已複製分享連結！"
     },
     en: {
         mainTitle: "Indie Stationery Store Map (HK)",
@@ -76,6 +79,9 @@ const translations = {
         aboutMeDesc1: "This project brings together my love for stationery and technical exploration. If you have any feedback or suggestions, feel free to reach out via Instagram or Threads!",
         aboutMeLink: "about me",
         aboutMeInsNote: " - My Journal Archive",
-        aboutMeThrNote: " - My Daily Chit-chat"
+        aboutMeThrNote: " - My Daily Chit-chat",
+        shareBtn: "Share store",
+        shareCopyLink: "Copy Link",
+        shareCopied: "Share link copied!"
     }
 };
