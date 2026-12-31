@@ -1,15 +1,15 @@
 // Service Worker for 香港文具小店地圖 (Offline Cache & Fast Reload)
-const CACHE_NAME = 'stationery-map-v3';
+const CACHE_NAME = 'stationery-map-v4';
 const PRECACHE_URLS = [
     './',
     './index.html',
     './about.html',
     './manifest.webmanifest',
     './favicon.png',
-    './stationery.css?v=20261231c',
-    './translations.js?v=20261231c',
-    './i18n.js?v=20261231c',
-    './stationery.js?v=20261231c',
+    './stationery.css?v=20261231d',
+    './translations.js?v=20261231d',
+    './i18n.js?v=20261231d',
+    './stationery.js?v=20261231d',
     './share/manifest.json',
     './data/shops.json',
     './data/events.json',

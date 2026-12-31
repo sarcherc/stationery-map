@@ -400,7 +400,7 @@ function shareMyList() {
     }
 
     if (ids.length === 0) {
-        showToast(tr('shareMyListEmpty', '先收藏「想去」或標記「已探店」再分享吧！'));
+        showToast(tr('shareMyListEmpty', '先收藏「想去」或標記「去過了」再分享吧！'));
         return;
     }
 
@@ -452,12 +452,13 @@ if (typeof L !== 'undefined') {
     }
 }
 
-function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)', filled = false) {
+function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)', filled = false, size = 18) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('width', '18');
-    svg.setAttribute('height', '18');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('ui-icon');
     svg.style.transition = 'stroke 0.2s ease, fill 0.2s ease';
 
     svg.setAttribute('fill', filled ? strokeColor : 'none');
@@ -530,6 +531,75 @@ function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)', filled = false
         poly.setAttribute('points', '9 12 11 14 15 10');
         if (filled) poly.setAttribute('stroke', '#ffffff');
         svg.appendChild(poly);
+        return svg;
+    }
+
+    if (type === 'calendar') {
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('x', '3');
+        rect.setAttribute('y', '4');
+        rect.setAttribute('width', '18');
+        rect.setAttribute('height', '18');
+        rect.setAttribute('rx', '2');
+        rect.setAttribute('ry', '2');
+        svg.appendChild(rect);
+        [
+            [16, 2, 16, 6],
+            [8, 2, 8, 6],
+            [3, 10, 21, 10]
+        ].forEach(([x1, y1, x2, y2]) => {
+            const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            l.setAttribute('x1', x1);
+            l.setAttribute('y1', y1);
+            l.setAttribute('x2', x2);
+            l.setAttribute('y2', y2);
+            svg.appendChild(l);
+        });
+        return svg;
+    }
+
+    if (type === 'download') {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
+        svg.appendChild(p);
+        const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        poly.setAttribute('points', '7 10 12 15 17 10');
+        svg.appendChild(poly);
+        const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        l.setAttribute('x1', '12');
+        l.setAttribute('y1', '15');
+        l.setAttribute('x2', '12');
+        l.setAttribute('y2', '3');
+        svg.appendChild(l);
+        return svg;
+    }
+
+    if (type === 'book') {
+        const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p1.setAttribute('d', 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20');
+        svg.appendChild(p1);
+        const p2 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p2.setAttribute('d', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z');
+        svg.appendChild(p2);
+        return svg;
+    }
+
+    if (type === 'ticket') {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', 'M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z');
+        svg.appendChild(p);
+        [
+            [13, 5, 13, 7],
+            [13, 17, 13, 19],
+            [13, 11, 13, 13]
+        ].forEach(([x1, y1, x2, y2]) => {
+            const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            l.setAttribute('x1', x1);
+            l.setAttribute('y1', y1);
+            l.setAttribute('x2', x2);
+            l.setAttribute('y2', y2);
+            svg.appendChild(l);
+        });
         return svg;
     }
 
@@ -682,7 +752,7 @@ function buildPopupHtml(s) {
         : '';
 
     const distText = (userCoords && Number.isFinite(s._distanceKm))
-        ? `<span class="popup-distance">📍 ${escapeHtml(formatDistance(s._distanceKm))}</span>`
+        ? `<span class="popup-distance">${createIcon('pin', '#1f5c2d', false, 12).outerHTML} ${escapeHtml(formatDistance(s._distanceKm))}</span>`
         : '';
 
     const mapUrl = sanitizeUrl(s.MapSite);
@@ -723,7 +793,7 @@ function buildPopupHtml(s) {
             </button>
             <button type="button" class="popup-pocket-btn map-visited-btn ${visActive ? 'is-visited' : ''}" data-shop-key="${escapeHtml(s._key)}" aria-pressed="${visActive ? 'true' : 'false'}" title="${visLabel}">
                 ${checkIconHtml}
-                <span>${escapeHtml(tr('chipVisited', '已探店'))}</span>
+                <span>${escapeHtml(tr('chipVisited', '去過了'))}</span>
             </button>
         </div>
     `;
@@ -960,7 +1030,7 @@ function updatePocketUI() {
     const progressText = document.getElementById('visited-progress-text');
     const progressFill = document.getElementById('visited-progress-fill');
     if (progressText) {
-        progressText.textContent = trFmt('progressLabel', { visited: visCount, total, pct }, `探店進度：已收集 ${visCount} / ${total} 間（${pct}%）`);
+        progressText.textContent = trFmt('progressLabel', { visited: visCount, total, pct }, `去過了 ${visCount} / ${total} 間（${pct}%）`);
     }
     if (progressFill) {
         progressFill.style.width = `${pct}%`;
@@ -1414,20 +1484,21 @@ function renderCards(shops) {
 
         const logo = document.createElement('div');
         logo.className = 'logo-wrap';
+        const setBookFallback = () => {
+            logo.innerHTML = '';
+            logo.appendChild(createIcon('book', '#a6622b', false, 28));
+            logo.setAttribute('aria-label', 'No logo');
+        };
         const logoUrl = sanitizeUrl(s.Logo);
         if (logoUrl) {
             const img = document.createElement('img');
             img.src = logoUrl;
             img.alt = `${safeText(s['Name'])} logo`;
             img.loading = 'lazy';
-            img.addEventListener('error', () => {
-                logo.textContent = '📚';
-                logo.setAttribute('aria-label', 'No logo');
-            });
+            img.addEventListener('error', setBookFallback);
             logo.appendChild(img);
         } else {
-            logo.textContent = '📚';
-            logo.setAttribute('aria-label', 'No logo');
+            setBookFallback();
         }
 
         const body = document.createElement('div');
@@ -1499,7 +1570,8 @@ function renderCards(shops) {
         if (userCoords && Number.isFinite(s._distanceKm)) {
             const distBadge = document.createElement('span');
             distBadge.className = 'distance-badge';
-            distBadge.textContent = `📍 ${formatDistance(s._distanceKm)}`;
+            distBadge.appendChild(createIcon('pin', '#1f5c2d', false, 12));
+            distBadge.appendChild(document.createTextNode(` ${formatDistance(s._distanceKm)}`));
             metaRow.appendChild(distBadge);
         }
 
@@ -1824,7 +1896,7 @@ function triggerSurpriseMe() {
     trackEvent('surprise_me', { shop_name: picked.Name || '' });
 
     focusShopOnMap(picked);
-    showToast(trFmt('surprisePickedToast', { name: getShopDisplayName(picked) }, `🎲 今天就去逛「${getShopDisplayName(picked)}」吧！`));
+    showToast(trFmt('surprisePickedToast', { name: getShopDisplayName(picked) }, `今天不如去逛「${getShopDisplayName(picked)}」吧！`));
 }
 
 function applyAndRender() {
@@ -2262,13 +2334,17 @@ function buildEventPopupHtml(ev, idx) {
     const mapUrl = sanitizeUrl(ev.mapSite);
     const siteUrl = sanitizeUrl(ev.site);
 
+    const calIconHtml = createIcon('calendar', 'currentColor', false, 13).outerHTML;
+    const dlIconHtml = createIcon('download', 'currentColor', false, 13).outerHTML;
+    const ticketIconHtml = createIcon('ticket', 'currentColor', false, 13).outerHTML;
+
     const navBtn = mapUrl
         ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="popup-nav-btn">${escapeHtml(tr('navBtn', 'Google Maps 導航'))}</a>`
         : '';
     const gcalBtn = gcalUrl
-        ? `<a href="${escapeHtml(gcalUrl)}" target="_blank" rel="noopener noreferrer" class="event-cal-pill">📅 ${escapeHtml(tr('addToGoogleCalBtn', 'Google 日曆'))}</a>`
+        ? `<a href="${escapeHtml(gcalUrl)}" target="_blank" rel="noopener noreferrer" class="event-cal-pill">${calIconHtml}<span>${escapeHtml(tr('addToGoogleCalBtn', 'Google 日曆'))}</span></a>`
         : '';
-    const icsBtn = `<button type="button" class="event-cal-pill map-event-ics-btn" data-event-idx="${idx}">📥 ${escapeHtml(tr('downloadIcsBtn', '下載 .ics'))}</button>`;
+    const icsBtn = `<button type="button" class="event-cal-pill map-event-ics-btn" data-event-idx="${idx}">${dlIconHtml}<span>${escapeHtml(tr('downloadIcsBtn', '下載 .ics'))}</span></button>`;
     const siteBtn = siteUrl
         ? `<a href="${escapeHtml(siteUrl)}" target="_blank" rel="noopener noreferrer" class="popup-icon-btn" title="Official Website" aria-label="Official Website">${createIcon('web', '#1e88e5').outerHTML}</a>`
         : '';
@@ -2277,9 +2353,9 @@ function buildEventPopupHtml(ev, idx) {
         <div class="shop-popup">
             <h3 class="popup-title">${title}</h3>
             <div class="popup-meta-row">
-                <span class="popup-event-badge">🎪 ${escapeHtml(tr('eventMapPopupBadge', '文創活動'))}</span>
+                <span class="popup-event-badge">${ticketIconHtml}<span>${escapeHtml(tr('eventMapPopupBadge', '文創活動'))}</span></span>
             </div>
-            <p class="popup-event-date">📅 ${dateRange} ${escapeHtml(ev.weekDay || '')}</p>
+            <p class="popup-event-date">${calIconHtml}<span>${dateRange} ${escapeHtml(ev.weekDay || '')}</span></p>
             ${venue ? `<p class="popup-address"><strong>${venue}</strong></p>` : ''}
             ${address ? `<p class="popup-address">${address}</p>` : ''}
             ${remark ? `<p class="popup-remark">* ${remark}</p>` : ''}
@@ -2291,6 +2367,7 @@ function buildEventPopupHtml(ev, idx) {
 
 function updateEventsOnMap(visibleEvents) {
     const toggleBtn = document.getElementById('toggle-events-map-btn');
+    const toggleLabel = document.getElementById('toggle-events-map-label');
     const geoEvents = (visibleEvents || []).filter(ev =>
         Number.isFinite(parseFloat(ev.lat)) && Number.isFinite(parseFloat(ev.lng))
     );
@@ -2300,7 +2377,12 @@ function updateEventsOnMap(visibleEvents) {
     if (toggleBtn) {
         if (geoEvents.length > 0) {
             toggleBtn.hidden = false;
-            toggleBtn.textContent = trFmt('showEventsOnMapBtn', { count: geoEvents.length }, `🎪 顯示近期活動 (${geoEvents.length})`);
+            const labelText = trFmt('showEventsOnMapBtn', { count: geoEvents.length }, `顯示近期活動 (${geoEvents.length})`);
+            if (toggleLabel) {
+                toggleLabel.textContent = labelText;
+            } else {
+                toggleBtn.textContent = labelText;
+            }
             toggleBtn.classList.toggle('active', showEventsOnMap);
             toggleBtn.setAttribute('aria-pressed', showEventsOnMap ? 'true' : 'false');
         } else {
@@ -2317,9 +2399,10 @@ function updateEventsOnMap(visibleEvents) {
 
     if (!showEventsOnMap || geoEvents.length === 0) return;
 
+    const pinSvg = createIcon('ticket', '#ffffff', false, 16).outerHTML;
     const eventPinIcon = L.divIcon({
         className: 'event-map-pin',
-        html: '<div class="event-pin-bubble" aria-hidden="true">🎪</div>',
+        html: `<div class="event-pin-bubble" aria-hidden="true">${pinSvg}</div>`,
         iconSize: [36, 36],
         iconAnchor: [18, 36],
         popupAnchor: [0, -34]
@@ -2417,7 +2500,7 @@ function renderEvents(events) {
 
         const logoWrap = document.createElement('div');
         logoWrap.className = 'logo-wrap';
-        logoWrap.textContent = '📅';
+        logoWrap.appendChild(createIcon('calendar', '#a6622b', false, 28));
         logoWrap.setAttribute('aria-hidden', 'true');
 
         const body = document.createElement('div');
@@ -2518,7 +2601,8 @@ function renderEvents(events) {
             aGcal.href = gcalUrl;
             aGcal.target = '_blank';
             aGcal.rel = 'noopener noreferrer';
-            aGcal.textContent = `📅 ${tr('addToGoogleCalBtn', 'Google 日曆')}`;
+            aGcal.appendChild(createIcon('calendar', 'currentColor', false, 13));
+            aGcal.appendChild(document.createTextNode(tr('addToGoogleCalBtn', 'Google 日曆')));
             aGcal.addEventListener('click', (e) => {
                 e.stopPropagation();
                 trackEvent('event_gcal_click', { event_name: event.name || '' });
@@ -2528,7 +2612,8 @@ function renderEvents(events) {
             const btnIcs = document.createElement('button');
             btnIcs.type = 'button';
             btnIcs.className = 'event-cal-pill';
-            btnIcs.textContent = `📥 ${tr('downloadIcsBtn', '下載 .ics')}`;
+            btnIcs.appendChild(createIcon('download', 'currentColor', false, 13));
+            btnIcs.appendChild(document.createTextNode(tr('downloadIcsBtn', '下載 .ics')));
             btnIcs.addEventListener('click', (e) => {
                 e.stopPropagation();
                 downloadEventIcs(event);

@@ -32,7 +32,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="96x96" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./favicon.png" />
-  <link rel="stylesheet" href="stationery.css?v=20261231c" />
+  <link rel="stylesheet" href="stationery.css?v=20261231d" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
@@ -86,14 +86,33 @@
     <div class="view active" id="view-map">
       <!-- 地圖上方工具列：精選散步路線 / 隨機抽店 / 活動圖層開關 -->
       <div class="map-quick-bar">
-        <button type="button" id="trails-toggle-btn" class="map-quick-btn" aria-expanded="false" data-i18n="trailsToggleBtn">
-          🗺️ 精選散步路線
+        <button type="button" id="trails-toggle-btn" class="map-quick-btn" aria-expanded="false">
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+            <line x1="8" y1="2" x2="8" y2="18"></line>
+            <line x1="16" y1="6" x2="16" y2="22"></line>
+          </svg>
+          <span data-i18n="trailsToggleBtn">精選散步路線</span>
         </button>
-        <button type="button" id="surprise-me-btn" class="map-quick-btn" data-i18n="surpriseMeBtn">
-          🎲 隨機抽一間
+        <button type="button" id="surprise-me-btn" class="map-quick-btn">
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+            <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"></circle>
+            <circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"></circle>
+            <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"></circle>
+            <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"></circle>
+            <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span data-i18n="surpriseMeBtn">隨機抽一間</span>
         </button>
         <button type="button" id="toggle-events-map-btn" class="map-quick-btn" hidden aria-pressed="true">
-          🎪 顯示近期活動
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span id="toggle-events-map-label">顯示近期活動</span>
         </button>
       </div>
 
@@ -114,8 +133,13 @@
             <span id="active-trail-desc" class="active-trail-desc"></span>
           </div>
           <div class="active-trail-actions">
-            <a id="active-trail-gmaps" class="trail-gmaps-btn" href="#" target="_blank" rel="noopener noreferrer" data-i18n="trailGoogleMapsBtn">
-              🚶 Google Maps 步行路線
+            <a id="active-trail-gmaps" class="trail-gmaps-btn" href="#" target="_blank" rel="noopener noreferrer">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="6" cy="19" r="3"></circle>
+                <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path>
+                <circle cx="18" cy="5" r="3"></circle>
+              </svg>
+              <span data-i18n="trailGoogleMapsBtn">Google Maps 步行路線</span>
             </a>
             <button type="button" id="active-trail-exit" class="trail-exit-btn" data-i18n="trailExitBtn">結束路線</button>
           </div>
@@ -191,12 +215,16 @@
               aria-label="清除搜尋">×</button>
           </div>
 
-          <button type="button" id="nearby-sort-btn" class="nearby-sort-btn" data-i18n="nearbySortBtn">
-            📍 附近排序
+          <button type="button" id="nearby-sort-btn" class="nearby-sort-btn">
+            <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+            <span data-i18n="nearbySortBtn">附近排序</span>
           </button>
         </div>
 
-        <!-- 口袋名單篩選膠囊 + 探店進度 -->
+        <!-- 口袋名單篩選膠囊 + 去過進度 -->
         <div class="pocket-bar">
           <div class="pocket-chips" role="group" aria-label="個人收藏篩選">
             <button type="button" class="pocket-chip active" data-pocket="all">
@@ -204,15 +232,26 @@
               <span class="chip-count" id="chip-count-all">0</span>
             </button>
             <button type="button" class="pocket-chip" data-pocket="wishlist">
-              <span>❤️ <span data-i18n="chipWishlist">想去</span></span>
+              <svg class="ui-icon chip-icon-wish" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+              </svg>
+              <span data-i18n="chipWishlist">想去</span>
               <span class="chip-count" id="chip-count-wishlist">0</span>
             </button>
             <button type="button" class="pocket-chip" data-pocket="visited">
-              <span>✅ <span data-i18n="chipVisited">已探店</span></span>
+              <svg class="ui-icon chip-icon-visited" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="9 12 11 14 15 10"></polyline>
+              </svg>
+              <span data-i18n="chipVisited">去過了</span>
               <span class="chip-count" id="chip-count-visited">0</span>
             </button>
             <button type="button" class="pocket-chip" data-pocket="unvisited">
-              <span>✨ <span data-i18n="chipUnvisited">未去過</span></span>
+              <svg class="ui-icon chip-icon-unvisited" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+              </svg>
+              <span data-i18n="chipUnvisited">未去過</span>
               <span class="chip-count" id="chip-count-unvisited">0</span>
             </button>
           </div>
@@ -275,7 +314,14 @@
 
       <div class="list-note">
         <p data-i18n="listNote">部分店家的營業時間不穩定或因應假期有所不同，請先參考店家IG公告，以免撲空。</p>
-        <p data-i18n="listNoteMap">💡提示：點擊店家卡片可開啟 Google 地圖，或按按鈕在地圖查看／收藏／複製地址</p>
+        <p class="list-note-tip">
+          <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          <span data-i18n="listNoteMap">提示：點擊店家卡片可開啟 Google 地圖，或按按鈕在地圖查看／收藏／複製地址</span>
+        </p>
       </div>
 
       <div class="cards" id="cards"></div>
@@ -320,8 +366,8 @@
     </footer>
   </main>
 
-  <script src="translations.js?v=20261231c"></script>
-  <script src="i18n.js?v=20261231c"></script>
-  <script src="stationery.js?v=20261231c"></script>
+  <script src="translations.js?v=20261231d"></script>
+  <script src="i18n.js?v=20261231d"></script>
+  <script src="stationery.js?v=20261231d"></script>
 </body>
 </html>
