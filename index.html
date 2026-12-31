@@ -30,7 +30,7 @@
 
   <link rel="icon" type="image/png" sizes="96x96" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./favicon.png" />
-  <link rel="stylesheet" href="stationery.css?v=20261231a" />
+  <link rel="stylesheet" href="stationery.css?v=20261231b" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
@@ -73,20 +73,45 @@
     <button class="tab-btn" type="button" data-tab="add" data-i18n="tabAdd">我要推薦</button>
   </nav>
 
+  <!-- 分享清單提示列（由朋友分享連結進入時顯示） -->
+  <div id="shared-list-banner" class="shared-list-banner" hidden>
+    <span id="shared-list-text"></span>
+    <button id="exit-shared-list-btn" type="button" class="shared-list-exit-btn" data-i18n="exitSharedListBtn">顯示全部小店</button>
+  </div>
+
   <main class="container-bg">
     <!-- tab1: OSM map -->
     <div class="view active" id="view-map">
-      <!-- 地圖左上角：自訂圖片下拉選單 -->
+      <!-- 地圖左上角：分類下拉 + 快捷搜尋 -->
       <div class="map-filter-bar">
-        <label class="map-filter-label" data-i18n="labelCategory">類別：</label>
-
-        <div id="custom-map-dropdown" class="custom-dropdown">
-          <div class="dropdown-selected" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
-            <img src="" alt="" class="dropdown-icon" style="display: none;" aria-hidden="true" />
-            <span class="dropdown-text" data-i18n="optionAllCategory">全部類別</span>
-            <span class="dropdown-arrow" aria-hidden="true">▼</span>
+        <div class="map-filter-row">
+          <div id="custom-map-dropdown" class="custom-dropdown">
+            <div class="dropdown-selected" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+              <img src="" alt="" class="dropdown-icon" style="display: none;" aria-hidden="true" />
+              <span class="dropdown-text" data-i18n="optionAllCategory">全部類別</span>
+              <span class="dropdown-arrow" aria-hidden="true">▼</span>
+            </div>
+            <div class="dropdown-list" role="listbox"></div>
           </div>
-          <div class="dropdown-list" role="listbox"></div>
+
+          <div class="map-search-wrap">
+            <input
+              type="search"
+              id="map-search-input"
+              class="map-search-input"
+              autocomplete="off"
+              placeholder="搜尋小店或地區…"
+              data-i18n-placeholder="mapSearchPlaceholder"
+              data-i18n-aria-label="mapSearchPlaceholder"
+            />
+            <button
+              type="button"
+              id="map-search-clear"
+              class="search-clear-btn"
+              hidden
+              data-i18n-aria-label="clearSearchLabel"
+              aria-label="清除搜尋">×</button>
+          </div>
         </div>
       </div>
 
@@ -97,6 +122,70 @@
 
     <!-- tab2: cards -->
     <div class="view" id="view-list">
+      <!-- 搜尋與個人口袋名單快捷列（桌面與手機皆常駐顯示） -->
+      <div class="list-toolbar">
+        <div class="list-search-row">
+          <div class="search-input-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              id="shop-search-input"
+              class="shop-search-input"
+              autocomplete="off"
+              placeholder="搜尋店名、地區、地址或備註（例：觀塘、鋼筆、預約）"
+              data-i18n-placeholder="searchPlaceholder"
+              data-i18n-aria-label="searchPlaceholder"
+            />
+            <button
+              type="button"
+              id="shop-search-clear"
+              class="search-clear-btn"
+              hidden
+              data-i18n-aria-label="clearSearchLabel"
+              aria-label="清除搜尋">×</button>
+          </div>
+
+          <button type="button" id="nearby-sort-btn" class="nearby-sort-btn" data-i18n="nearbySortBtn">
+            📍 附近排序
+          </button>
+        </div>
+
+        <!-- 口袋名單篩選膠囊 + 探店進度 -->
+        <div class="pocket-bar">
+          <div class="pocket-chips" role="group" aria-label="個人收藏篩選">
+            <button type="button" class="pocket-chip active" data-pocket="all">
+              <span data-i18n="chipAll">全部</span>
+              <span class="chip-count" id="chip-count-all">0</span>
+            </button>
+            <button type="button" class="pocket-chip" data-pocket="wishlist">
+              <span>❤️ <span data-i18n="chipWishlist">想去</span></span>
+              <span class="chip-count" id="chip-count-wishlist">0</span>
+            </button>
+            <button type="button" class="pocket-chip" data-pocket="visited">
+              <span>✅ <span data-i18n="chipVisited">已探店</span></span>
+              <span class="chip-count" id="chip-count-visited">0</span>
+            </button>
+            <button type="button" class="pocket-chip" data-pocket="unvisited">
+              <span>✨ <span data-i18n="chipUnvisited">未去過</span></span>
+              <span class="chip-count" id="chip-count-unvisited">0</span>
+            </button>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="progress-header">
+              <span id="visited-progress-text" class="progress-text"></span>
+              <button type="button" id="share-my-list-btn" class="share-list-btn" data-i18n="shareMyListBtn">分享我的清單</button>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="visited-progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="filter-dropdown-container">
         <button id="filter-toggle-btn" class="filter-toggle-btn" type="button" aria-expanded="false" data-i18n="filterToggleBtn">
           ▼ 篩選與排序（展開）
@@ -108,6 +197,7 @@
             <select id="sort-name">
               <option value="asc" data-i18n="sortAsc">名稱（A→Z）</option>
               <option value="desc" data-i18n="sortDesc">名稱（Z→A）</option>
+              <option value="nearest" data-i18n="sortNearest">距離（由近至遠）</option>
             </select>
           </div>
 
@@ -134,9 +224,15 @@
         </div>
       </div>
 
+      <!-- 結果統計與一鍵重設篩選 -->
+      <div class="results-summary-bar" id="results-summary-bar">
+        <span id="results-count-text" class="results-count-text"></span>
+        <button type="button" id="reset-filters-btn" class="reset-filters-btn" hidden data-i18n="resetFiltersBtn">重設篩選</button>
+      </div>
+
       <div class="list-note">
         <p data-i18n="listNote">部分店家的營業時間不穩定或因應假期有所不同，請先參考店家IG公告，以免撲空。</p>
-        <p data-i18n="listNoteMap">💡提示：點擊任何店家卡片即可直接開啟 Google 地圖</p>
+        <p data-i18n="listNoteMap">💡提示：點擊店家卡片可開啟 Google 地圖，或按按鈕在地圖查看／收藏／複製地址</p>
       </div>
 
       <div class="cards" id="cards"></div>
@@ -181,8 +277,8 @@
     </footer>
   </main>
 
-  <script src="translations.js?v=20261231a"></script>
-  <script src="i18n.js?v=20261231a"></script>
-  <script src="stationery.js?v=20261231a"></script>
+  <script src="translations.js?v=20261231b"></script>
+  <script src="i18n.js?v=20261231b"></script>
+  <script src="stationery.js?v=20261231b"></script>
 </body>
 </html>

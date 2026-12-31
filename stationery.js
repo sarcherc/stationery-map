@@ -2,6 +2,9 @@
 const SHOPS_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1q1OCwmfDULPzFwB-X6hobEqiz7QTJkyO/gviz/tq?tqx=out:json';
 const EVENTS_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1Nch0RpHdftPL4GGANMvLUaL9uFKjzBIoKInhef3wXDk/gviz/tq?tqx=out:json&sheet=event&gid=0';
 
+const STORAGE_WISHLIST_KEY = 'stationery_map_wishlist';
+const STORAGE_VISITED_KEY = 'stationery_map_visited';
+
 let myMap = null;
 let markersLayer = null;
 let userMarker = null;
@@ -15,6 +18,17 @@ let currentShops = [];
 let shopsLoadState = 'idle'; // 'idle' | 'loading' | 'loaded' | 'error'
 let eventsLoadState = 'idle';
 
+// Phase 2 state: search, nearby distance, wishlist/visited, shared list
+let searchQuery = '';
+let activePocket = 'all'; // 'all' | 'wishlist' | 'visited' | 'unvisited'
+let userCoords = null; // { lat, lng }
+let sharedListSet = null; // Set of slugs/keys when viewing a friend's shared list
+let sharedListMode = ''; // 'wishlist' | 'visited' | ''
+let pendingScrollHighlight = false;
+
+const wishlistSet = readStoredSet(STORAGE_WISHLIST_KEY);
+const visitedSet = readStoredSet(STORAGE_VISITED_KEY);
+
 // Canonical key -> localized label / count caches
 let globalRegionDistrictsMap = {};
 let globalRegionLabels = {};
@@ -22,6 +36,25 @@ let globalDistrictLabels = {};
 let globalCategoryLabels = {};
 let globalDistrictCounts = {};
 let globalCategoryCounts = {};
+
+function readStoredSet(storageKey) {
+    try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return new Set();
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+    } catch (err) {
+        return new Set();
+    }
+}
+
+function saveStoredSet(storageKey, set) {
+    try {
+        localStorage.setItem(storageKey, JSON.stringify(Array.from(set)));
+    } catch (err) {
+        // Ignore storage errors in restricted browsing modes
+    }
+}
 
 function getLang() {
     return window.currentLang || 'zh';
@@ -36,6 +69,14 @@ function tr(key, fallback = '') {
     return fallback;
 }
 
+function trFmt(key, vars = {}, fallback = '') {
+    let text = tr(key, fallback);
+    for (const [k, v] of Object.entries(vars)) {
+        text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+    }
+    return text;
+}
+
 function trackEvent(name, params = {}) {
     if (typeof gtag === 'function') {
         gtag('event', name, params);
@@ -44,6 +85,36 @@ function trackEvent(name, params = {}) {
 
 function getShopKey(shop) {
     return `${(shop.Name || '').trim()}|${(shop.Address || '').trim()}`;
+}
+
+function getShopId(shop) {
+    return shop._slug || shop._key || getShopKey(shop);
+}
+
+function isInSet(set, shop) {
+    if (!shop) return false;
+    return (shop._slug && set.has(shop._slug)) || (shop._key && set.has(shop._key));
+}
+
+function isWishlisted(shop) {
+    return isInSet(wishlistSet, shop);
+}
+
+function isVisited(shop) {
+    return isInSet(visitedSet, shop);
+}
+
+function toggleSetMembership(set, storageKey, shop) {
+    const id = getShopId(shop);
+    const existed = isInSet(set, shop);
+    if (existed) {
+        if (shop._slug) set.delete(shop._slug);
+        if (shop._key) set.delete(shop._key);
+    } else {
+        set.add(id);
+    }
+    saveStoredSet(storageKey, set);
+    return !existed;
 }
 
 function safeText(t) {
@@ -106,6 +177,41 @@ function getShopShareUrl(shop) {
     return new URL(`?shop=${encodeURIComponent(shop._key || getShopKey(shop))}`, baseUrl).href;
 }
 
+// --- Haversine distance helpers ---
+function calculateDistanceKm(lat1, lng1, lat2, lng2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDistance(km) {
+    if (!Number.isFinite(km)) return '';
+    if (km < 1) {
+        const meters = Math.max(10, Math.round((km * 1000) / 10) * 10);
+        return `${meters} m`;
+    }
+    return `${km.toFixed(1)} km`;
+}
+
+function recomputeShopDistances() {
+    if (!userCoords) return;
+    rawShops.forEach(shop => {
+        const lat = parseFloat(shop.Lat);
+        const lng = parseFloat(shop.Lng);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            shop._distanceKm = calculateDistanceKm(userCoords.lat, userCoords.lng, lat, lng);
+        } else {
+            shop._distanceKm = Infinity;
+        }
+    });
+}
+
 function copyTextToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
         return navigator.clipboard.writeText(text);
@@ -145,12 +251,11 @@ function showToast(message) {
         toast.classList.remove('visible');
     }, 2600);
 }
-// Keep backwards-compatible alias
 const showShareToast = showToast;
 
-function fallbackCopyShareLink(shareUrl) {
+function fallbackCopyShareLink(shareUrl, toastMsg) {
     copyTextToClipboard(shareUrl)
-        .then(() => showToast(tr('shareCopied', '已複製分享連結！')))
+        .then(() => showToast(toastMsg || tr('shareCopied', '已複製分享連結！')))
         .catch(() => window.prompt(tr('shareCopyLink', '複製連結'), shareUrl));
 }
 
@@ -180,6 +285,65 @@ function shareShop(shop) {
     fallbackCopyShareLink(shareUrl);
 }
 
+function copyShopAddress(shop) {
+    const addr = getShopAddress(shop);
+    if (!addr) return;
+    trackEvent('copy_address', { shop_name: shop.Name || '' });
+    copyTextToClipboard(addr)
+        .then(() => showToast(tr('addressCopiedToast', '已複製地址！')))
+        .catch(() => window.prompt(tr('copyAddressBtn', '複製地址'), addr));
+}
+
+function shareMyList() {
+    let mode = '';
+    let ids = [];
+
+    if (activePocket === 'visited') {
+        mode = 'visited';
+        ids = rawShops.filter(isVisited).map(getShopId);
+    } else if (activePocket === 'wishlist') {
+        mode = 'wishlist';
+        ids = rawShops.filter(isWishlisted).map(getShopId);
+    } else {
+        const wishIds = rawShops.filter(isWishlisted).map(getShopId);
+        const visIds = rawShops.filter(isVisited).map(getShopId);
+        if (wishIds.length > 0) {
+            mode = 'wishlist';
+            ids = wishIds;
+        } else if (visIds.length > 0) {
+            mode = 'visited';
+            ids = visIds;
+        }
+    }
+
+    if (ids.length === 0) {
+        showToast(tr('shareMyListEmpty', '先收藏「想去」或標記「已探店」再分享吧！'));
+        return;
+    }
+
+    const baseUrl = window.location.origin + window.location.pathname;
+    const url = new URL(baseUrl);
+    url.searchParams.set('list', ids.join(','));
+    if (mode) url.searchParams.set('mode', mode);
+    const shareUrl = url.href;
+
+    trackEvent('share_my_list', { mode, count: ids.length });
+
+    const title = getLang() === 'en'
+        ? `My HK Stationery List (${ids.length} stores)`
+        : `我的香港文具小店清單（${ids.length} 間）`;
+
+    if (typeof navigator.share === 'function') {
+        navigator.share({ title, url: shareUrl }).catch((err) => {
+            if (err && err.name === 'AbortError') return;
+            fallbackCopyShareLink(shareUrl, tr('shareMyListCopied', '已複製我的清單連結！'));
+        });
+        return;
+    }
+
+    fallbackCopyShareLink(shareUrl, tr('shareMyListCopied', '已複製我的清單連結！'));
+}
+
 // 1. 全域只 Declare 一次圖片路徑 (統一管理，以後改圖/加類別淨係改呢度)
 const GLOBAL_CATEGORY_PINS = {
     '文具選物店': './images/pin_1.png',
@@ -205,7 +369,7 @@ if (typeof L !== 'undefined') {
     }
 }
 
-function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)') {
+function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)', filled = false) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('width', '18');
     svg.setAttribute('height', '18');
@@ -213,7 +377,7 @@ function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)') {
     svg.setAttribute('aria-hidden', 'true');
     svg.style.transition = 'stroke 0.2s ease, fill 0.2s ease';
 
-    svg.setAttribute('fill', 'none');
+    svg.setAttribute('fill', filled ? strokeColor : 'none');
     svg.setAttribute('stroke', strokeColor);
     svg.setAttribute('stroke-width', '2');
     svg.setAttribute('stroke-linecap', 'round');
@@ -246,8 +410,50 @@ function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)') {
         return svg;
     }
 
+    if (type === 'copy') {
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('x', '9');
+        rect.setAttribute('y', '9');
+        rect.setAttribute('width', '13');
+        rect.setAttribute('height', '13');
+        rect.setAttribute('rx', '2');
+        rect.setAttribute('ry', '2');
+        svg.appendChild(rect);
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1');
+        svg.appendChild(p);
+        return svg;
+    }
+
+    if (type === 'pin') {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z');
+        svg.appendChild(p);
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('cx', '12');
+        c.setAttribute('cy', '10');
+        c.setAttribute('r', '3');
+        svg.appendChild(c);
+        return svg;
+    }
+
+    if (type === 'check') {
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', '12');
+        circle.setAttribute('cy', '12');
+        circle.setAttribute('r', '9');
+        svg.appendChild(circle);
+        const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        poly.setAttribute('points', '9 12 11 14 15 10');
+        if (filled) poly.setAttribute('stroke', '#ffffff');
+        svg.appendChild(poly);
+        return svg;
+    }
+
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    if (type === 'ig') {
+    if (type === 'heart') {
+        path.setAttribute('d', 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z');
+    } else if (type === 'ig') {
         path.setAttribute('d', 'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm5 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm6.5-.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z');
     } else if (type === 'blog') {
         path.setAttribute('d', 'M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z');
@@ -257,6 +463,72 @@ function createIcon(type = 'web', strokeColor = 'rgb(69, 28, 3)') {
 
     svg.appendChild(path);
     return svg;
+}
+
+function updateUserLocationMarker(lat, lng, panMap = false) {
+    if (!myMap || typeof L === 'undefined') return;
+    if (userMarker) {
+        myMap.removeLayer(userMarker);
+    }
+
+    userMarker = L.circleMarker([lat, lng], {
+        radius: 8,
+        fillColor: '#e67e22',
+        color: '#fff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.9
+    }).addTo(myMap);
+
+    const locText = escapeHtml(tr('youAreHere', '你喺呢度！'));
+    userMarker.bindPopup(`<div class="user-location-popup">${locText}</div>`);
+    if (panMap) {
+        myMap.setView([lat, lng], Math.max(myMap.getZoom(), 15));
+        userMarker.openPopup();
+    }
+}
+
+function requestUserLocation({ sortByDistance = false, panMap = false } = {}) {
+    if (!navigator.geolocation) {
+        showToast(tr('locateError', '無法獲取位置，請檢查瀏覽器權限設定。'));
+        if (sortByDistance && sortNameEl && sortNameEl.value === 'nearest') {
+            sortNameEl.value = 'asc';
+        }
+        return;
+    }
+
+    showToast(tr('locatingToast', '正在定位以計算距離…'));
+
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+            userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            recomputeShopDistances();
+            updateUserLocationMarker(userCoords.lat, userCoords.lng, panMap);
+
+            if (sortByDistance && sortNameEl) {
+                sortNameEl.value = 'nearest';
+            }
+            updateNearbyButtonState();
+
+            const nearbyCount = rawShops.filter(s => Number.isFinite(s._distanceKm) && s._distanceKm <= 2).length;
+            if (nearbyCount > 0) {
+                showToast(trFmt('nearbyFoundToast', { count: nearbyCount }, `附近 2 公里內有 ${nearbyCount} 間文具小店！`));
+            } else {
+                showToast(tr('nearbyNoneToast', '已定位！已為你計算各小店距離。'));
+            }
+
+            trackEvent('locate_user', { nearby_2km_count: nearbyCount, sort_by_distance: sortByDistance });
+            applyAndRender();
+        },
+        () => {
+            showToast(tr('locateError', '無法獲取位置，請檢查瀏覽器權限設定。'));
+            if (sortByDistance && !userCoords && sortNameEl && sortNameEl.value === 'nearest') {
+                sortNameEl.value = 'asc';
+                updateNearbyButtonState();
+            }
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
 }
 
 function initMap() {
@@ -291,34 +563,106 @@ function initMap() {
 
         locateBtn.addEventListener('click', (e) => {
             e.preventDefault();
-            myMap.locate({ setView: true, maxZoom: 15 });
+            requestUserLocation({ sortByDistance: false, panMap: true });
         });
 
         zoomControl.appendChild(locateBtn);
         locateBtnEl = locateBtn;
     }
 
-    myMap.on('locationfound', (e) => {
-        if (userMarker) {
-            myMap.removeLayer(userMarker);
-        }
+    if (userCoords) {
+        updateUserLocationMarker(userCoords.lat, userCoords.lng, false);
+    }
+}
 
-        userMarker = L.circleMarker(e.latlng, {
-            radius: 8,
-            fillColor: '#e67e22',
-            color: '#fff',
-            weight: 2,
-            opacity: 1,
-            fillOpacity: 0.9
-        }).addTo(myMap);
+function buildPopupHtml(s) {
+    const navText = escapeHtml(tr('navBtn', 'Google Maps 導航'));
+    const shareLabel = escapeHtml(tr('shareBtn', '分享小店'));
+    const copyLabel = escapeHtml(tr('copyAddressBtn', '複製地址'));
 
-        const locText = escapeHtml(tr('youAreHere', '你喺呢度！'));
-        userMarker.bindPopup(`<div class="user-location-popup">${locText}</div>`).openPopup();
-    });
+    const wishActive = isWishlisted(s);
+    const visActive = isVisited(s);
+    const wishLabel = escapeHtml(tr(wishActive ? 'wishlistRemove' : 'wishlistAdd'));
+    const visLabel = escapeHtml(tr(visActive ? 'visitedRemove' : 'visitedAdd'));
 
-    myMap.on('locationerror', () => {
-        showToast(tr('locateError', '無法獲取位置，請檢查瀏覽器權限設定。'));
-    });
+    const shopName = escapeHtml(getShopDisplayName(s));
+    const address = escapeHtml(getShopAddress(s));
+    const category = escapeHtml(getShopCategoryLabel(s));
+    const remarkText = escapeHtml(getShopRemark(s));
+
+    const logoUrl = sanitizeUrl(s.Logo);
+    const logoHtml = logoUrl
+        ? `<img class="popup-logo" src="${escapeHtml(logoUrl)}" alt="${shopName} logo" loading="lazy" onerror="this.style.display='none'">`
+        : '';
+
+    const distText = (userCoords && Number.isFinite(s._distanceKm))
+        ? `<span class="popup-distance">📍 ${escapeHtml(formatDistance(s._distanceKm))}</span>`
+        : '';
+
+    const mapUrl = sanitizeUrl(s.MapSite);
+    const webUrl = sanitizeUrl(s.Website);
+    const igUrl = sanitizeUrl(s.IG);
+    const blogUrl = sanitizeUrl(s.Blog);
+
+    const webIconHtml = createIcon('web', '#1e88e5').outerHTML;
+    const igIconHtml = createIcon('ig', '#e4405f').outerHTML;
+    const blogIconHtml = createIcon('blog', '#e67e22').outerHTML;
+    const shareIconHtml = createIcon('share', '#6e380b').outerHTML;
+    const copyIconHtml = createIcon('copy', '#6e380b').outerHTML;
+    const heartIconHtml = createIcon('heart', wishActive ? '#e03e52' : '#6e380b', wishActive).outerHTML;
+    const checkIconHtml = createIcon('check', visActive ? '#2e7d32' : '#6e380b', visActive).outerHTML;
+
+    const navBtn = mapUrl
+        ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="popup-nav-btn" data-track="map_nav" data-shop-name="${shopName}">${navText}</a>`
+        : '';
+    const webBtn = webUrl
+        ? `<a href="${escapeHtml(webUrl)}" target="_blank" rel="noopener noreferrer" class="popup-icon-btn" title="Website" aria-label="Website" data-track="website" data-shop-name="${shopName}">${webIconHtml}</a>`
+        : '';
+    const igBtn = igUrl
+        ? `<a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer" class="popup-icon-btn" title="Instagram" aria-label="Instagram" data-track="instagram" data-shop-name="${shopName}">${igIconHtml}</a>`
+        : '';
+    const blogBtn = blogUrl
+        ? `<a href="${escapeHtml(blogUrl)}" target="_blank" rel="noopener noreferrer" class="popup-icon-btn" title="Blog / Article" aria-label="Blog / Article" data-track="blog" data-shop-name="${shopName}">${blogIconHtml}</a>`
+        : '';
+    const copyBtn = address
+        ? `<button type="button" class="popup-icon-btn map-copy-addr-btn" data-shop-key="${escapeHtml(s._key)}" title="${copyLabel}" aria-label="${copyLabel}">${copyIconHtml}</button>`
+        : '';
+    const shareBtn = `<button type="button" class="map-share-btn" data-shop-key="${escapeHtml(s._key)}" title="${shareLabel}" aria-label="${shareLabel}">${shareIconHtml}</button>`;
+
+    const pocketButtons = `
+        <div class="popup-pocket-row">
+            <button type="button" class="popup-pocket-btn map-wishlist-btn ${wishActive ? 'is-wishlisted' : ''}" data-shop-key="${escapeHtml(s._key)}" aria-pressed="${wishActive ? 'true' : 'false'}" title="${wishLabel}">
+                ${heartIconHtml}
+                <span>${escapeHtml(tr('chipWishlist', '想去'))}</span>
+            </button>
+            <button type="button" class="popup-pocket-btn map-visited-btn ${visActive ? 'is-visited' : ''}" data-shop-key="${escapeHtml(s._key)}" aria-pressed="${visActive ? 'true' : 'false'}" title="${visLabel}">
+                ${checkIconHtml}
+                <span>${escapeHtml(tr('chipVisited', '已探店'))}</span>
+            </button>
+        </div>
+    `;
+
+    return `
+        <div class="shop-popup">
+            ${logoHtml}
+            <h3 class="popup-title">${shopName}</h3>
+            <div class="popup-meta-row">
+                ${category ? `<span class="popup-category">${category}</span>` : ''}
+                ${distText}
+            </div>
+            ${address ? `<p class="popup-address">${address}</p>` : ''}
+            ${remarkText ? `<p class="popup-remark">* ${remarkText}</p>` : ''}
+            ${pocketButtons}
+            <div class="popup-actions">
+                ${navBtn}
+                ${webBtn}
+                ${igBtn}
+                ${blogBtn}
+                ${copyBtn}
+                ${shareBtn}
+            </div>
+        </div>
+    `;
 }
 
 function updateMap(shops) {
@@ -329,73 +673,34 @@ function updateMap(shops) {
     markersLayer.clearLayers();
     allMarkers = [];
 
-    const navText = escapeHtml(tr('navBtn', 'Google Maps 導航'));
-    const shareLabel = escapeHtml(tr('shareBtn', '分享小店'));
-    const webIconHtml = createIcon('web', '#1e88e5').outerHTML;
-    const igIconHtml = createIcon('ig', '#e4405f').outerHTML;
-    const blogIconHtml = createIcon('blog', '#e67e22').outerHTML;
-    const shareIconHtml = createIcon('share', '#6e380b').outerHTML;
-
     shops.forEach(s => {
         const lat = parseFloat(s.Lat);
         const lng = parseFloat(s.Lng);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
-        const shopName = escapeHtml(getShopDisplayName(s));
-        const address = escapeHtml(getShopAddress(s));
-        const category = escapeHtml(getShopCategoryLabel(s));
-        const remarkText = escapeHtml(getShopRemark(s));
-
         const rawCategory = (s['Category'] || '').trim();
         const selectedIcon = categoryIcons[rawCategory] || categoryIcons['default'];
         const marker = L.marker([lat, lng], { icon: selectedIcon });
 
-        const logoUrl = sanitizeUrl(s.Logo);
-        const logoHtml = logoUrl
-            ? `<img class="popup-logo" src="${escapeHtml(logoUrl)}" alt="${shopName} logo" loading="lazy" onerror="this.style.display='none'">`
-            : '';
-
-        const mapUrl = sanitizeUrl(s.MapSite);
-        const webUrl = sanitizeUrl(s.Website);
-        const igUrl = sanitizeUrl(s.IG);
-        const blogUrl = sanitizeUrl(s.Blog);
-
-        const navBtn = mapUrl
-            ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="popup-nav-btn" data-track="map_nav" data-shop-name="${shopName}">${navText}</a>`
-            : '';
-        const webBtn = webUrl
-            ? `<a href="${escapeHtml(webUrl)}" target="_blank" rel="noopener noreferrer" class="popup-icon-btn" title="Website" aria-label="Website" data-track="website" data-shop-name="${shopName}">${webIconHtml}</a>`
-            : '';
-        const igBtn = igUrl
-            ? `<a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer" class="popup-icon-btn" title="Instagram" aria-label="Instagram" data-track="instagram" data-shop-name="${shopName}">${igIconHtml}</a>`
-            : '';
-        const blogBtn = blogUrl
-            ? `<a href="${escapeHtml(blogUrl)}" target="_blank" rel="noopener noreferrer" class="popup-icon-btn" title="Blog / Article" aria-label="Blog / Article" data-track="blog" data-shop-name="${shopName}">${blogIconHtml}</a>`
-            : '';
-        const shareBtn = `<button type="button" class="map-share-btn" data-shop-key="${escapeHtml(s._key)}" title="${shareLabel}" aria-label="${shareLabel}">${shareIconHtml}</button>`;
-
-        const popupContent = `
-            <div class="shop-popup">
-                ${logoHtml}
-                <h3 class="popup-title">${shopName}</h3>
-                ${category ? `<span class="popup-category">${category}</span>` : ''}
-                ${address ? `<p class="popup-address">${address}</p>` : ''}
-                ${remarkText ? `<p class="popup-remark">* ${remarkText}</p>` : ''}
-                <div class="popup-actions">
-                    ${navBtn}
-                    ${webBtn}
-                    ${igBtn}
-                    ${blogBtn}
-                    ${shareBtn}
-                </div>
-            </div>
-        `;
-
-        marker.bindPopup(popupContent);
+        marker.bindPopup(() => buildPopupHtml(s));
         marker.shopData = s;
         markersLayer.addLayer(marker);
         allMarkers.push(marker);
     });
+}
+
+function fitMapToCurrentMarkers() {
+    if (!myMap || allMarkers.length === 0) return;
+    if (allMarkers.length === 1) {
+        const target = allMarkers[0];
+        markersLayer.zoomToShowLayer(target, () => {
+            myMap.setView(target.getLatLng(), Math.max(myMap.getZoom(), 16));
+            target.openPopup();
+        });
+        return;
+    }
+    const group = L.featureGroup(allMarkers);
+    myMap.fitBounds(group.getBounds().pad(0.18), { maxZoom: 15 });
 }
 
 // --- Sticky offset calculation ---
@@ -444,7 +749,6 @@ function buildColumnMap(table, headerAliases, fallbackIndices) {
             const val = normalizeHeader(cell?.v);
             if (val) firstRowMap[val] = idx;
         });
-        // Check if row 0 contains known header tokens
         const knownHits = Object.values(headerAliases).flat().filter(alias => alias in firstRowMap);
         if (knownHits.length >= 2) {
             Object.assign(labelToIndex, firstRowMap);
@@ -473,13 +777,256 @@ function readCellStr(row, idx) {
     return v === null || v === undefined ? '' : String(v).trim();
 }
 
-// --- Filter & Dropdown elements ---
+// --- DOM References ---
 const sortNameEl = document.getElementById('sort-name');
 const filterRegionEl = document.getElementById('filter-region');
 const filterDistrictEl = document.getElementById('filter-district');
 const filterCategoryEl = document.getElementById('filter-category');
 const cardsEl = document.getElementById('cards');
 const customDropdownEl = document.getElementById('custom-map-dropdown');
+const shopSearchInput = document.getElementById('shop-search-input');
+const shopSearchClear = document.getElementById('shop-search-clear');
+const mapSearchInput = document.getElementById('map-search-input');
+const mapSearchClear = document.getElementById('map-search-clear');
+const nearbySortBtn = document.getElementById('nearby-sort-btn');
+const resetFiltersBtn = document.getElementById('reset-filters-btn');
+const resultsCountText = document.getElementById('results-count-text');
+const sharedListBanner = document.getElementById('shared-list-banner');
+const sharedListText = document.getElementById('shared-list-text');
+const exitSharedListBtn = document.getElementById('exit-shared-list-btn');
+
+// --- Tab switching & Map <-> List bidirectional jump ---
+function switchTab(tab) {
+    const tabBtns = document.querySelectorAll('.tab-btn[data-tab]');
+    const views = {
+        map: document.getElementById('view-map'),
+        list: document.getElementById('view-list'),
+        event: document.getElementById('view-event'),
+        add: document.getElementById('view-add')
+    };
+    if (!views[tab]) return;
+
+    tabBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    Object.entries(views).forEach(([name, view]) => {
+        if (view) view.classList.toggle('active', name === tab);
+    });
+
+    if (tab === 'map' && myMap) {
+        setTimeout(() => myMap.invalidateSize(), 100);
+    }
+
+    if (tab === 'list' && pendingScrollHighlight && highlightedShopKey) {
+        pendingScrollHighlight = false;
+        setTimeout(() => {
+            const targetCard = cardsEl?.querySelector('.card-highlight');
+            if (targetCard) {
+                targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 80);
+    }
+}
+
+function focusShopOnMap(shop) {
+    if (!shop) return;
+    highlightedShopKey = shop._key;
+
+    // Ensure the shop is visible on the map
+    if (!currentShops.some(s => s._key === shop._key)) {
+        resetAllFilters({ silent: true });
+    }
+
+    switchTab('map');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    trackEvent('view_on_map', { shop_name: shop.Name || '' });
+
+    setTimeout(() => {
+        if (myMap) myMap.invalidateSize();
+        const targetMarker = allMarkers.find(m => m.shopData && m.shopData._key === shop._key);
+        if (targetMarker && myMap && markersLayer) {
+            markersLayer.zoomToShowLayer(targetMarker, () => {
+                myMap.setView(targetMarker.getLatLng(), Math.max(myMap.getZoom(), 16), { animate: true });
+                targetMarker.openPopup();
+            });
+        }
+    }, 140);
+}
+
+// --- Pocket UI (Wishlist / Visited counts & progress) ---
+function updatePocketUI() {
+    const total = rawShops.length;
+    const wishCount = rawShops.filter(isWishlisted).length;
+    const visCount = rawShops.filter(isVisited).length;
+    const unvisCount = Math.max(0, total - visCount);
+    const pct = total > 0 ? Math.round((visCount / total) * 100) : 0;
+
+    const elAll = document.getElementById('chip-count-all');
+    const elWish = document.getElementById('chip-count-wishlist');
+    const elVis = document.getElementById('chip-count-visited');
+    const elUnvis = document.getElementById('chip-count-unvisited');
+    if (elAll) elAll.textContent = String(total);
+    if (elWish) elWish.textContent = String(wishCount);
+    if (elVis) elVis.textContent = String(visCount);
+    if (elUnvis) elUnvis.textContent = String(unvisCount);
+
+    const progressText = document.getElementById('visited-progress-text');
+    const progressFill = document.getElementById('visited-progress-fill');
+    if (progressText) {
+        progressText.textContent = trFmt('progressLabel', { visited: visCount, total, pct }, `探店進度：已收集 ${visCount} / ${total} 間（${pct}%）`);
+    }
+    if (progressFill) {
+        progressFill.style.width = `${pct}%`;
+    }
+
+    document.querySelectorAll('.pocket-chip').forEach(chip => {
+        const isActive = chip.dataset.pocket === activePocket;
+        chip.classList.toggle('active', isActive);
+        chip.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+}
+
+function updateSharedListBanner() {
+    if (!sharedListBanner || !sharedListText) return;
+    if (!sharedListSet || sharedListSet.size === 0) {
+        sharedListBanner.hidden = true;
+        return;
+    }
+
+    const matchedCount = rawShops.filter(s => isInSet(sharedListSet, s)).length;
+    const key = sharedListMode === 'wishlist'
+        ? 'sharedListBannerWishlist'
+        : sharedListMode === 'visited'
+            ? 'sharedListBannerVisited'
+            : 'sharedListBannerGeneric';
+
+    sharedListText.textContent = trFmt(key, { count: matchedCount }, `正在查看朋友分享的文具小店清單（${matchedCount} 間小店）`);
+    sharedListBanner.hidden = false;
+}
+
+function updateNearbyButtonState() {
+    if (!nearbySortBtn) return;
+    const isNearest = Boolean(userCoords && sortNameEl && sortNameEl.value === 'nearest');
+    nearbySortBtn.classList.toggle('active', isNearest);
+    nearbySortBtn.setAttribute('aria-pressed', isNearest ? 'true' : 'false');
+}
+
+function hasActiveFilters() {
+    return Boolean(
+        searchQuery.trim() ||
+        (filterCategoryEl && filterCategoryEl.value) ||
+        (filterRegionEl && filterRegionEl.value) ||
+        (filterDistrictEl && filterDistrictEl.value) ||
+        activePocket !== 'all' ||
+        (sharedListSet && sharedListSet.size > 0)
+    );
+}
+
+function updateResultsSummary() {
+    if (resultsCountText) {
+        if (shopsLoadState === 'loaded') {
+            resultsCountText.textContent = trFmt(
+                'resultsCount',
+                { shown: currentShops.length, total: rawShops.length },
+                `顯示 ${currentShops.length} / ${rawShops.length} 間小店`
+            );
+        } else {
+            resultsCountText.textContent = '';
+        }
+    }
+    if (resetFiltersBtn) {
+        resetFiltersBtn.hidden = !hasActiveFilters();
+    }
+}
+
+function setSearchQuery(value, sourceEl = null) {
+    searchQuery = value || '';
+    const trimmed = searchQuery.trim();
+
+    if (shopSearchInput && shopSearchInput !== sourceEl) {
+        shopSearchInput.value = searchQuery;
+    }
+    if (mapSearchInput && mapSearchInput !== sourceEl) {
+        mapSearchInput.value = searchQuery;
+    }
+    if (shopSearchClear) shopSearchClear.hidden = !trimmed;
+    if (mapSearchClear) mapSearchClear.hidden = !trimmed;
+
+    if (shopsLoadState === 'loaded') {
+        applyAndRender();
+    }
+}
+
+function clearSharedListMode() {
+    sharedListSet = null;
+    sharedListMode = '';
+    updateSharedListBanner();
+    try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('list');
+        url.searchParams.delete('mode');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    } catch (err) {
+        // Ignore history API restrictions
+    }
+}
+
+function resetAllFilters({ silent = false } = {}) {
+    searchQuery = '';
+    if (shopSearchInput) shopSearchInput.value = '';
+    if (mapSearchInput) mapSearchInput.value = '';
+    if (shopSearchClear) shopSearchClear.hidden = true;
+    if (mapSearchClear) mapSearchClear.hidden = true;
+
+    activePocket = 'all';
+    if (sharedListSet) clearSharedListMode();
+
+    if (filterCategoryEl) filterCategoryEl.value = '';
+    if (filterRegionEl) filterRegionEl.value = '';
+    populateDistrictDropdown('', '');
+    syncCustomMapDropdown();
+    updatePocketUI();
+
+    if (!silent) {
+        trackEvent('filter_reset');
+        applyAndRender();
+    }
+}
+
+function handleToggleWishlist(shop, { fromMapPopup = false } = {}) {
+    const added = toggleSetMembership(wishlistSet, STORAGE_WISHLIST_KEY, shop);
+    showToast(tr(added ? 'wishlistAddedToast' : 'wishlistRemovedToast'));
+    trackEvent('toggle_wishlist', { shop_name: shop.Name || '', added });
+    updatePocketUI();
+
+    if (fromMapPopup && activePocket === 'all') {
+        // Keep popup open by refreshing its content in-place and updating cards
+        const marker = allMarkers.find(m => m.shopData && m.shopData._key === shop._key);
+        if (marker && marker.isPopupOpen()) {
+            marker.setPopupContent(buildPopupHtml(shop));
+        }
+        renderCards(currentShops);
+        updateResultsSummary();
+    } else {
+        applyAndRender();
+    }
+}
+
+function handleToggleVisited(shop, { fromMapPopup = false } = {}) {
+    const added = toggleSetMembership(visitedSet, STORAGE_VISITED_KEY, shop);
+    showToast(tr(added ? 'visitedAddedToast' : 'visitedRemovedToast'));
+    trackEvent('toggle_visited', { shop_name: shop.Name || '', added });
+    updatePocketUI();
+
+    if (fromMapPopup && activePocket === 'all') {
+        const marker = allMarkers.find(m => m.shopData && m.shopData._key === shop._key);
+        if (marker && marker.isPopupOpen()) {
+            marker.setPopupContent(buildPopupHtml(shop));
+        }
+        renderCards(currentShops);
+        updateResultsSummary();
+    } else {
+        applyAndRender();
+    }
+}
 
 function getLocalizedLabel(map, key) {
     const entry = map[key];
@@ -702,9 +1249,10 @@ function updateDropdowns() {
     }
 
     syncCustomMapDropdown();
+    updatePocketUI();
 }
 
-function renderStatusBox(container, { type, message, onRetry }) {
+function renderStatusBox(container, { type, message, actionLabel, onAction }) {
     if (!container) return;
     container.innerHTML = '';
     const box = document.createElement('div');
@@ -714,12 +1262,12 @@ function renderStatusBox(container, { type, message, onRetry }) {
     p.textContent = message;
     box.appendChild(p);
 
-    if (typeof onRetry === 'function') {
+    if (typeof onAction === 'function') {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'retry-btn';
-        btn.textContent = tr('retryBtn', '重新載入');
-        btn.addEventListener('click', onRetry);
+        btn.textContent = actionLabel || tr('retryBtn', '重新載入');
+        btn.addEventListener('click', onAction);
         box.appendChild(btn);
     }
 
@@ -738,25 +1286,39 @@ function renderCards(shops) {
         renderStatusBox(cardsEl, {
             type: 'error',
             message: tr('loadFailed', '載入資料失敗，請檢查網絡後重試。'),
-            onRetry: loadShops
+            actionLabel: tr('retryBtn', '重新載入'),
+            onAction: loadShops
         });
         return;
     }
     if (shops.length === 0) {
-        renderStatusBox(cardsEl, { type: 'empty', message: tr('noShops', '目前沒有符合條件的文具小店。') });
+        renderStatusBox(cardsEl, {
+            type: 'empty',
+            message: tr('noShops', '目前沒有符合條件的文具小店。'),
+            actionLabel: hasActiveFilters() ? tr('resetFiltersBtn', '重設篩選') : '',
+            onAction: hasActiveFilters() ? () => resetAllFilters() : null
+        });
         return;
     }
 
     const lang = getLang();
     const shareLabel = tr('shareBtn', '分享小店');
+    const viewOnMapLabel = tr('viewOnMapBtn', '在地圖查看');
+    const copyAddressLabel = tr('copyAddressBtn', '複製地址');
 
     shops.forEach((s, idx) => {
+        const wishActive = isWishlisted(s);
+        const visActive = isVisited(s);
+
         const card = document.createElement('div');
         card.className = 'card';
         card.dataset.index = idx;
         card.dataset.shopKey = s._key || '';
         if (highlightedShopKey && s._key === highlightedShopKey) {
             card.classList.add('card-highlight');
+        }
+        if (visActive) {
+            card.classList.add('card-visited');
         }
 
         const logo = document.createElement('div');
@@ -778,24 +1340,111 @@ function renderCards(shops) {
         }
 
         const body = document.createElement('div');
+        body.className = 'card-body';
+
+        // Header row: store title + wishlist & visited buttons
+        const headRow = document.createElement('div');
+        headRow.className = 'card-head-row';
+
         const h3 = document.createElement('h3');
         h3.textContent = safeText(getShopDisplayName(s));
+        headRow.appendChild(h3);
+
+        const pocketBtns = document.createElement('div');
+        pocketBtns.className = 'card-pocket-btns';
+
+        const btnWish = document.createElement('button');
+        btnWish.type = 'button';
+        btnWish.className = `pocket-icon-btn ${wishActive ? 'is-wishlisted' : ''}`;
+        const wishTitle = tr(wishActive ? 'wishlistRemove' : 'wishlistAdd');
+        btnWish.title = wishTitle;
+        btnWish.setAttribute('aria-label', wishTitle);
+        btnWish.setAttribute('aria-pressed', wishActive ? 'true' : 'false');
+        btnWish.appendChild(createIcon('heart', wishActive ? '#e03e52' : '#8c7662', wishActive));
+        btnWish.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handleToggleWishlist(s);
+        });
+
+        const btnVis = document.createElement('button');
+        btnVis.type = 'button';
+        btnVis.className = `pocket-icon-btn ${visActive ? 'is-visited' : ''}`;
+        const visTitle = tr(visActive ? 'visitedRemove' : 'visitedAdd');
+        btnVis.title = visTitle;
+        btnVis.setAttribute('aria-label', visTitle);
+        btnVis.setAttribute('aria-pressed', visActive ? 'true' : 'false');
+        btnVis.appendChild(createIcon('check', visActive ? '#2e7d32' : '#8c7662', visActive));
+        btnVis.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handleToggleVisited(s);
+        });
+
+        pocketBtns.appendChild(btnWish);
+        pocketBtns.appendChild(btnVis);
+        headRow.appendChild(pocketBtns);
 
         const secondaryName = lang === 'en' ? safeText(s['Name']) : safeText(s['Name(English)']);
         const en = document.createElement('div');
         en.className = 'en-name';
         en.textContent = secondaryName !== h3.textContent ? secondaryName : '';
 
+        const activeAddress = safeText(getShopAddress(s));
         const addr = document.createElement('div');
         addr.className = 'address';
-        addr.textContent = safeText(getShopAddress(s));
+        addr.textContent = activeAddress;
 
-        const cat = document.createElement('span');
-        cat.className = 'category';
-        cat.textContent = safeText(getShopCategoryLabel(s));
+        // Meta row: category pill + optional distance badge
+        const metaRow = document.createElement('div');
+        metaRow.className = 'card-meta-row';
+
+        const catText = safeText(getShopCategoryLabel(s));
+        if (catText) {
+            const cat = document.createElement('span');
+            cat.className = 'category';
+            cat.textContent = catText;
+            metaRow.appendChild(cat);
+        }
+
+        if (userCoords && Number.isFinite(s._distanceKm)) {
+            const distBadge = document.createElement('span');
+            distBadge.className = 'distance-badge';
+            distBadge.textContent = `📍 ${formatDistance(s._distanceKm)}`;
+            metaRow.appendChild(distBadge);
+        }
 
         const links = document.createElement('div');
         links.className = 'links';
+
+        // Bidirectional jump: View on Map button
+        const hasCoords = Number.isFinite(parseFloat(s.Lat)) && Number.isFinite(parseFloat(s.Lng));
+        if (hasCoords) {
+            const btnMap = document.createElement('button');
+            btnMap.type = 'button';
+            btnMap.className = 'view-map-btn';
+            btnMap.title = viewOnMapLabel;
+            btnMap.setAttribute('aria-label', viewOnMapLabel);
+            btnMap.appendChild(createIcon('pin', '#6e380b'));
+            btnMap.addEventListener('click', (e) => {
+                e.stopPropagation();
+                focusShopOnMap(s);
+            });
+            links.appendChild(btnMap);
+        }
+
+        // Copy Address button
+        if (activeAddress) {
+            const btnCopy = document.createElement('button');
+            btnCopy.type = 'button';
+            btnCopy.className = 'copy-addr-btn';
+            btnCopy.title = copyAddressLabel;
+            btnCopy.setAttribute('aria-label', copyAddressLabel);
+            btnCopy.appendChild(createIcon('copy', '#6e380b'));
+            btnCopy.addEventListener('click', (e) => {
+                e.stopPropagation();
+                copyShopAddress(s);
+            });
+            links.appendChild(btnCopy);
+        }
 
         const webUrl = sanitizeUrl(s['Website']);
         if (webUrl) {
@@ -848,10 +1497,10 @@ function renderCards(shops) {
         });
         links.appendChild(btnShare);
 
-        body.appendChild(h3);
+        body.appendChild(headRow);
         if (en.textContent) body.appendChild(en);
-        body.appendChild(addr);
-        if (cat.textContent) body.appendChild(cat);
+        if (activeAddress) body.appendChild(addr);
+        if (metaRow.children.length > 0) body.appendChild(metaRow);
         body.appendChild(links);
 
         const activeRemark = getShopRemark(s);
@@ -868,7 +1517,7 @@ function renderCards(shops) {
         const mapUrl = sanitizeUrl(s['MapSite']);
         if (mapUrl) {
             card.addEventListener('click', (e) => {
-                if (e.target.closest('.links a, .links button')) return;
+                if (e.target.closest('.links a, .links button, .card-pocket-btns button')) return;
                 trackEvent('shop_map_nav', { source: 'card', shop_name: s.Name });
                 window.open(mapUrl, '_blank', 'noopener,noreferrer');
             });
@@ -887,28 +1536,64 @@ function applyAndRender() {
     const region = filterRegionEl.value;
     const district = filterDistrictEl.value;
     const category = filterCategoryEl.value;
+    const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
     const filtered = rawShops.filter(s => {
+        if (sharedListSet && sharedListSet.size > 0 && !isInSet(sharedListSet, s)) return false;
+
+        if (activePocket === 'wishlist' && !isWishlisted(s)) return false;
+        if (activePocket === 'visited' && !isVisited(s)) return false;
+        if (activePocket === 'unvisited' && isVisited(s)) return false;
+
         if (region && s._regionKey !== region) return false;
         if (district && s._districtKey !== district) return false;
         if (category && s._catKey !== category) return false;
+
+        if (tokens.length > 0) {
+            for (const token of tokens) {
+                if (!s._searchBlob.includes(token)) return false;
+            }
+        }
         return true;
     });
 
     const sorted = filtered.sort((A, B) => {
+        if (sortDir === 'nearest' && userCoords) {
+            const distA = Number.isFinite(A._distanceKm) ? A._distanceKm : Infinity;
+            const distB = Number.isFinite(B._distanceKm) ? B._distanceKm : Infinity;
+            if (distA !== distB) return distA - distB;
+        }
         const a = (A['Name(English)'] && A['Name(English)'].trim() !== '') ? A['Name(English)'] : (A['Name'] ?? '');
         const b = (B['Name(English)'] && B['Name(English)'].trim() !== '') ? B['Name(English)'] : (B['Name'] ?? '');
         const base = a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
-        return sortDir === 'asc' ? base : -base;
+        return sortDir === 'desc' ? -base : base;
     });
 
     currentShops = sorted;
+    updateNearbyButtonState();
+    updateResultsSummary();
     renderCards(currentShops);
     updateMap(currentShops);
 }
 
 function handleInitialDeepLink() {
     const params = new URLSearchParams(window.location.search);
+
+    // 1. Check for shared pocket list (?list=slug1,slug2&mode=wishlist|visited)
+    const listParam = (params.get('list') || '').trim();
+    if (listParam) {
+        const ids = listParam.split(',').map(s => s.trim()).filter(Boolean);
+        if (ids.length > 0) {
+            sharedListSet = new Set(ids);
+            sharedListMode = (params.get('mode') || '').trim().toLowerCase();
+            updateSharedListBanner();
+            applyAndRender();
+            setTimeout(fitMapToCurrentMarkers, 150);
+            return;
+        }
+    }
+
+    // 2. Check for single shop deep link (?shop=slug)
     const shopParam = (params.get('shop') || '').trim();
     if (!shopParam) return;
 
@@ -921,6 +1606,7 @@ function handleInitialDeepLink() {
     if (!targetShop) return;
 
     highlightedShopKey = targetShop._key;
+    pendingScrollHighlight = true;
     renderCards(currentShops);
 
     const targetMarker = allMarkers.find(m => m.shopData && m.shopData._key === targetShop._key);
@@ -1027,10 +1713,24 @@ async function loadShops() {
                 shop._catKey = shop.Category || shop.Category_en;
                 shop._key = getShopKey(shop);
                 shop._slug = shareManifest[shop._key] || '';
+                shop._distanceKm = Infinity;
+                shop._searchBlob = [
+                    shop.Name,
+                    shop['Name(English)'],
+                    shop.Address,
+                    shop.Address_en,
+                    shop.District,
+                    shop.District_en,
+                    shop.Category,
+                    shop.Category_en,
+                    shop.Remark,
+                    shop.Remark_en
+                ].join(' ').toLowerCase();
                 return shop;
             })
             .filter(shop => shop.Name && shop.Name !== 'Name');
 
+        if (userCoords) recomputeShopDistances();
         shopsLoadState = 'loaded';
         updateDropdowns();
         applyAndRender();
@@ -1052,19 +1752,16 @@ function parseLocalDate(val) {
     const s = String(val).trim();
     if (!s) return null;
 
-    // Google Visualization Date(YYYY, M, D) where M is 0-indexed
     const gvizMatch = s.match(/^Date\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})/);
     if (gvizMatch) {
         return new Date(parseInt(gvizMatch[1], 10), parseInt(gvizMatch[2], 10), parseInt(gvizMatch[3], 10));
     }
 
-    // YYYY-MM-DD or YYYY/MM/DD
     const ymdMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (ymdMatch) {
         return new Date(parseInt(ymdMatch[1], 10), parseInt(ymdMatch[2], 10) - 1, parseInt(ymdMatch[3], 10));
     }
 
-    // DD/MM/YYYY or MM/DD/YYYY (defaulting to HK DD/MM/YYYY when ambiguous)
     const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
     if (dmyMatch) {
         const first = parseInt(dmyMatch[1], 10);
@@ -1094,7 +1791,6 @@ function formatIsoDate(dateObj) {
 function parseGvizDateCell(cell) {
     if (!cell) return { display: '', dateObj: null };
 
-    // Prefer raw Date(y,m,d) so date arithmetic is immune to locale display strings
     if (typeof cell.v === 'string' && cell.v.startsWith('Date(')) {
         const dateObj = parseLocalDate(cell.v);
         return {
@@ -1126,7 +1822,8 @@ function renderEvents(events) {
         renderStatusBox(viewEventCards, {
             type: 'error',
             message: tr('loadFailed', '載入資料失敗，請檢查網絡後重試。'),
-            onRetry: loadEvents
+            actionLabel: tr('retryBtn', '重新載入'),
+            onAction: loadEvents
         });
         return;
     }
@@ -1345,7 +2042,7 @@ async function loadEvents() {
     }
 }
 
-// --- Wire up UI events only when main page elements exist ---
+// --- Wire up UI events ---
 function updateFilterToggleText() {
     const filterToggleBtn = document.getElementById('filter-toggle-btn');
     const controlsPanel = document.getElementById('list-controls-panel');
@@ -1363,7 +2060,7 @@ function initIndexPage() {
     updateStickyOffsets();
     window.addEventListener('resize', updateStickyOffsets);
 
-    // Delegated click handler for popup share button and GA tracking
+    // Delegated click handler for popup interactive buttons and GA tracking
     document.addEventListener('click', (e) => {
         const shareBtn = e.target.closest('.map-share-btn');
         if (shareBtn) {
@@ -1372,6 +2069,36 @@ function initIndexPage() {
             const key = shareBtn.getAttribute('data-shop-key');
             const shop = rawShops.find(s => s._key === key);
             if (shop) shareShop(shop);
+            return;
+        }
+
+        const copyBtn = e.target.closest('.map-copy-addr-btn');
+        if (copyBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const key = copyBtn.getAttribute('data-shop-key');
+            const shop = rawShops.find(s => s._key === key);
+            if (shop) copyShopAddress(shop);
+            return;
+        }
+
+        const wishBtn = e.target.closest('.map-wishlist-btn');
+        if (wishBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const key = wishBtn.getAttribute('data-shop-key');
+            const shop = rawShops.find(s => s._key === key);
+            if (shop) handleToggleWishlist(shop, { fromMapPopup: true });
+            return;
+        }
+
+        const visBtn = e.target.closest('.map-visited-btn');
+        if (visBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const key = visBtn.getAttribute('data-shop-key');
+            const shop = rawShops.find(s => s._key === key);
+            if (shop) handleToggleVisited(shop, { fromMapPopup: true });
             return;
         }
 
@@ -1388,31 +2115,8 @@ function initIndexPage() {
     });
 
     // Main tabs
-    const tabBtns = document.querySelectorAll('.tab-btn[data-tab]');
-    const views = {
-        map: document.getElementById('view-map'),
-        list: document.getElementById('view-list'),
-        event: document.getElementById('view-event'),
-        add: document.getElementById('view-add')
-    };
-
-    tabBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const tab = btn.dataset.tab;
-            if (!views[tab]) return;
-
-            tabBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            Object.values(views).forEach(view => {
-                if (view) view.classList.remove('active');
-            });
-            views[tab].classList.add('active');
-
-            if (tab === 'map' && myMap) {
-                setTimeout(() => myMap.invalidateSize(), 100);
-            }
-        });
+    document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
     // Form sub-tabs
@@ -1436,6 +2140,80 @@ function initIndexPage() {
         });
     });
 
+    // Search inputs (synced between Map & Store Directory)
+    if (shopSearchInput) {
+        shopSearchInput.addEventListener('input', (e) => setSearchQuery(e.target.value, shopSearchInput));
+    }
+    if (shopSearchClear) {
+        shopSearchClear.addEventListener('click', () => {
+            setSearchQuery('');
+            shopSearchInput?.focus();
+        });
+    }
+    if (mapSearchInput) {
+        mapSearchInput.addEventListener('input', (e) => setSearchQuery(e.target.value, mapSearchInput));
+        mapSearchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                fitMapToCurrentMarkers();
+            } else if (e.key === 'Escape') {
+                setSearchQuery('');
+            }
+        });
+    }
+    if (mapSearchClear) {
+        mapSearchClear.addEventListener('click', () => {
+            setSearchQuery('');
+            mapSearchInput?.focus();
+        });
+    }
+
+    // Pocket filter chips
+    document.querySelectorAll('.pocket-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+            activePocket = chip.dataset.pocket || 'all';
+            updatePocketUI();
+            trackEvent('pocket_filter', { mode: activePocket });
+            applyAndRender();
+        });
+    });
+
+    // Share My List button
+    const shareMyListBtn = document.getElementById('share-my-list-btn');
+    if (shareMyListBtn) {
+        shareMyListBtn.addEventListener('click', shareMyList);
+    }
+
+    // Exit Shared List banner button
+    if (exitSharedListBtn) {
+        exitSharedListBtn.addEventListener('click', () => {
+            clearSharedListMode();
+            applyAndRender();
+        });
+    }
+
+    // Nearby Sort quick button
+    if (nearbySortBtn) {
+        nearbySortBtn.addEventListener('click', () => {
+            if (userCoords && sortNameEl && sortNameEl.value === 'nearest') {
+                sortNameEl.value = 'asc';
+                applyAndRender();
+                return;
+            }
+            if (userCoords && sortNameEl) {
+                sortNameEl.value = 'nearest';
+                applyAndRender();
+                return;
+            }
+            requestUserLocation({ sortByDistance: true, panMap: false });
+        });
+    }
+
+    // Reset Filters button
+    if (resetFiltersBtn) {
+        resetFiltersBtn.addEventListener('click', () => resetAllFilters());
+    }
+
     // Mobile filter collapse/expand
     const filterToggleBtn = document.getElementById('filter-toggle-btn');
     const controlsPanel = document.getElementById('list-controls-panel');
@@ -1447,9 +2225,13 @@ function initIndexPage() {
         updateFilterToggleText();
     }
 
-    // Filter & sort listeners (single clean listener per control)
+    // Filter & sort listeners
     if (sortNameEl) {
         sortNameEl.addEventListener('change', () => {
+            if (sortNameEl.value === 'nearest' && !userCoords) {
+                requestUserLocation({ sortByDistance: true, panMap: false });
+                return;
+            }
             trackEvent('filter_change', { filter_type: 'sort', value: sortNameEl.value });
             applyAndRender();
         });
@@ -1567,10 +2349,12 @@ function initIndexPage() {
             if (userMarker) {
                 userMarker.setPopupContent(`<div class="user-location-popup">${escapeHtml(tr('youAreHere', '你喺呢度！'))}</div>`);
             }
+            updateSharedListBanner();
             if (shopsLoadState === 'loaded') {
                 updateDropdowns();
                 applyAndRender();
             } else {
+                updatePocketUI();
                 renderCards([]);
             }
             if (eventsLoadState === 'loaded' && window.rawEvents) {

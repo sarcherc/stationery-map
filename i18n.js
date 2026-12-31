@@ -47,6 +47,18 @@
                     el.innerHTML = val;
                 }
             });
+
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                const val = window.t(key);
+                if (val) el.setAttribute('placeholder', val);
+            });
+
+            document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+                const key = el.getAttribute('data-i18n-aria-label');
+                const val = window.t(key);
+                if (val) el.setAttribute('aria-label', val);
+            });
         }
 
         const toggleBtn = document.getElementById('lang-toggle-btn');
