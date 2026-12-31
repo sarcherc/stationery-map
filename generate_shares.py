@@ -2,6 +2,7 @@
 """Generate static Open Graph share pages (share/*.html) from the Google Sheet."""
 
 from collections import Counter
+from datetime import datetime, timezone
 import hashlib
 import html
 import json
@@ -16,14 +17,79 @@ SHEET_URL = (
 )
 BASE_URL = "https://sarcherc.github.io/stationery-map"
 DEFAULT_OG_IMAGE = f"{BASE_URL}/images/og-preview.png"
-SHARE_DIR = Path(__file__).resolve().parent / "share"
+REPO_ROOT = Path(__file__).resolve().parent
+SHARE_DIR = REPO_ROOT / "share"
+SITEMAP_PATH = REPO_ROOT / "sitemap.xml"
 
 
 def cell_str(row_cells: list, index: int) -> str:
-    if index >= len(row_cells) or not row_cells[index]:
+    if index is None or index >= len(row_cells) or not row_cells[index]:
         return ""
     val = row_cells[index].get("v")
     return "" if val is None else str(val).strip()
+
+
+def normalize_header(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "").strip().lower())
+
+
+def resolve_column_map(table: dict) -> tuple[dict[str, int], bool]:
+    aliases = {
+        "Name": ("name", "店名", "名稱"),
+        "Name(English)": ("name(english)", "name_en", "english name"),
+        "Logo": ("logo",),
+        "Address": ("address", "地址"),
+        "Address_en": ("address_en", "address (en)", "address(english)"),
+        "District": ("district", "地區"),
+        "District_en": ("district_en", "district (en)", "district(english)"),
+        "Category": ("category", "類別"),
+        "Remark": ("remark", "備註"),
+    }
+    fallback = {
+        "Name": 2,
+        "Name(English)": 3,
+        "Logo": 4,
+        "Address": 5,
+        "Address_en": 6,
+        "District": 7,
+        "District_en": 8,
+        "Category": 11,
+        "Remark": 13,
+    }
+
+    cols = table.get("cols", [])
+    rows = table.get("rows", [])
+    label_to_idx: dict[str, int] = {}
+    has_col_labels = False
+    for idx, col in enumerate(cols):
+        label = normalize_header((col or {}).get("label", ""))
+        if label:
+            has_col_labels = True
+            label_to_idx[label] = idx
+
+    skip_first_row = False
+    if not has_col_labels and rows:
+        first_cells = rows[0].get("c", [])
+        first_map = {}
+        for idx, cell in enumerate(first_cells):
+            if cell and cell.get("v") is not None:
+                val = normalize_header(str(cell["v"]))
+                if val:
+                    first_map[val] = idx
+        all_aliases = {a for group in aliases.values() for a in group}
+        if len(all_aliases.intersection(first_map.keys())) >= 2:
+            label_to_idx.update(first_map)
+            skip_first_row = True
+
+    col_map = {}
+    for field, field_aliases in aliases.items():
+        idx = fallback[field]
+        for alias in field_aliases:
+            if alias in label_to_idx:
+                idx = label_to_idx[alias]
+                break
+        col_map[field] = idx
+    return col_map, skip_first_row
 
 
 def slugify_ascii(text: str) -> str:
@@ -56,25 +122,28 @@ def fetch_shops() -> list[dict]:
         raw,
     )
     payload = json.loads(json_text)
-    rows = payload.get("table", {}).get("rows", [])
+    table = payload.get("table", {})
+    rows = table.get("rows", [])
+    col_map, skip_first_row = resolve_column_map(table)
+    data_rows = rows[1:] if skip_first_row else rows
 
     shops = []
-    for row in rows:
+    for row in data_rows:
         cells = row.get("c", [])
-        name = cell_str(cells, 2)
+        name = cell_str(cells, col_map["Name"])
         if not name or name == "Name":
             continue
         shops.append(
             {
                 "Name": name,
-                "Name(English)": cell_str(cells, 3),
-                "Logo": cell_str(cells, 4),
-                "Address": cell_str(cells, 5),
-                "Address_en": cell_str(cells, 6),
-                "District": cell_str(cells, 7),
-                "District_en": cell_str(cells, 8),
-                "Category": cell_str(cells, 11),
-                "Remark": cell_str(cells, 13),
+                "Name(English)": cell_str(cells, col_map["Name(English)"]),
+                "Logo": cell_str(cells, col_map["Logo"]),
+                "Address": cell_str(cells, col_map["Address"]),
+                "Address_en": cell_str(cells, col_map["Address_en"]),
+                "District": cell_str(cells, col_map["District"]),
+                "District_en": cell_str(cells, col_map["District_en"]),
+                "Category": cell_str(cells, col_map["Category"]),
+                "Remark": cell_str(cells, col_map["Remark"]),
             }
         )
     return shops
@@ -223,6 +292,33 @@ def build_share_html(shop: dict, slug: str) -> str:
 """
 
 
+def write_sitemap(slugs: list[str]) -> None:
+    lastmod = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    entries = [
+        (f"{BASE_URL}/", "1.0000"),
+        (f"{BASE_URL}/about.html", "0.8000"),
+    ]
+    for slug in sorted(set(slugs)):
+        entries.append((f"{BASE_URL}/share/{slug}.html", "0.7000"))
+
+    url_blocks = "\n".join(
+        f"  <url>\n"
+        f"    <loc>{html.escape(loc)}</loc>\n"
+        f"    <lastmod>{lastmod}</lastmod>\n"
+        f"    <priority>{priority}</priority>\n"
+        f"  </url>"
+        for loc, priority in entries
+    )
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{url_blocks}\n"
+        "</urlset>\n"
+    )
+    SITEMAP_PATH.write_text(xml, encoding="utf-8")
+
+
 def main() -> None:
     shops = fetch_shops()
     slugged = assign_slugs(shops)
@@ -231,6 +327,7 @@ def main() -> None:
     expected_files = {"manifest.json"}
 
     manifest = {}
+    slugs = []
     for shop, slug in slugged:
         filename = f"{slug}.html"
         expected_files.add(filename)
@@ -238,6 +335,7 @@ def main() -> None:
             build_share_html(shop, slug), encoding="utf-8"
         )
         manifest[shop_key(shop)] = slug
+        slugs.append(slug)
 
     (SHARE_DIR / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
@@ -248,8 +346,10 @@ def main() -> None:
         if existing.is_file() and existing.name not in expected_files:
             existing.unlink()
 
-    print(f"Generated {len(slugged)} share pages in {SHARE_DIR}")
+    write_sitemap(slugs)
+    print(f"Generated {len(slugged)} share pages in {SHARE_DIR} and updated {SITEMAP_PATH}")
 
 
 if __name__ == "__main__":
     main()
+

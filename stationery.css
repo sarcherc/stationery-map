@@ -1,407 +1,98 @@
-    :root {
-        --primary: #a6622b;
-        --bg: #f7f7fb;
-        --card-bg: #fff;
-        --text: #222;
-        --muted: #666;
-        --border: #e4e4ef;
-    }
-
-    * {
-        box-sizing: border-box;
-    }
-
-    html {
-        width: 100%;
-        max-width: 100%;
-        overflow-x: hidden;
-    }
-
-    body {
-        width: 100%;
-        max-width: 100%;
-        margin: 0;
-        padding: 0; 
-        overflow-x: hidden; 
-        
-        /* 以下全部保留你原本嘅設定 */
-        font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif;
-        background: var(--bg);
-        color: var(--text);
-        min-height: 100%;
-        background-image: url("images/stationery_bg.png");
-    }
-
-    /* 大包圍寫法：強制網頁所有文字、按鈕、選單同地圖元素都統一字體 */
-    body, 
-    button, 
-    input, 
-    select, 
-    textarea, 
-    .leaflet-container, 
-    .custom-dropdown *,
-    .card * {
-        font-family: 'Lora', 'LXGW WenKai TC', 'Microsoft JhengHei', 'PingFang HK', sans-serif !important;
-    }
-    
-    /* 確保所有主區塊強制跟隨 100% 闊度，避免 Sticky 元素計算錯誤 */
-    header, .tabs, .container-bg {
-        width: 100%;
-    }
-
-    header {
-        padding: 16px 20px;
-        background: #fff;
-        border-bottom: 1px solid var(--border);
-        position: sticky;
-        top: 0;
-        z-index: 10;
-    }
-
-    header h1 {
-        margin: 0;
-        font-size: 20px;
-    }
-
-    .tabs {
-        display: flex;
-        gap: 8px;
-        padding: 12px 20px;
-        background: #fff;
-        border-bottom: 1px solid var(--border);
-        position: sticky;
-        top: var(--header-h, 82px);
-        z-index: 9;
-    }
-
-    .tab-btn {
-        padding: 10px 14px;
-        background: #f1f5fb;
-        color: #6e380b;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        cursor: pointer;
-        font-weight: 600;
-    }
-
-    .tab-btn.active {
-        background: var(--primary);
-        color: #fff;
-        border-color: var(--primary);
-    }
-
-    .view {
-        display: none;
-    }
-
-    .view.active {
-        display: block;
-    }
-
-    .map-embed iframe {
-        width: 100%;
-        height: 68vh;
-        border: 0;
-    }
-
-    .cards {
-        padding: 20px;
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-        gap: 16px;
-    }
-
-    .card {
-        background: var(--card-bg);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 14px;
-        display: grid;
-        grid-template-columns: 64px 1fr;
-        gap: 12px;
-        align-items: start;
-        transition: box-shadow .2s ease, transform .1s ease;
-        cursor: pointer;
-    }
-
-    .card:hover {
-        box-shadow: 0 4px 18px rgba(0, 0, 0, .08);
-        transform: translateY(-1px);
-    }
-
-    .logo-wrap {
-        width: 64px;
-        height: 64px;
-        border-radius: 12px;
-        background: #fafafa;
-        border: 1px solid var(--border);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        font-size: 32px;
-    }
-
-    .logo-wrap img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        padding: 6px;
-    }
-
-    .card h3 {
-        margin: 0 0 6px;
-        font-size: 16px;
-    }
-
-    .en-name {
-        color: var(--muted);
-        font-size: 13px;
-    }
-
-    .address {
-        color: var(--text);
-        font-size: 13px;
-        margin-top: 6px;
-    }
-
-    .category {
-        display: inline-block;
-        margin-top: 8px;
-        padding: 3px 8px;
-        border-radius: 999px;
-        background: #eef6ff;
-        color: #6e380b;
-        font-size: 12px;
-    }
-
-    .links {
-        display: flex;
-        gap: 8px;
-        margin-top: 10px;
-    }
-
-    .links a,
-    .links button {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        padding: 0;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-        background: #fff;
-        text-decoration: none;
-        cursor: pointer;
-    }
-
-    .links a:hover,
-    .links button:hover {
-        border-color: var(--primary);
-    }
-
-    .notice {
-        margin-top: 8px;
-        font-size: 12px;
-        color: #00618a;
-        background: #e6f5ff;
-        border: 1px solid #baf6ff;
-        padding: 8px;
-        border-radius: 8px;
-    }
-
-    .api-hint {
-        padding: 12px 20px;
-        font-size: 12px;
-        color: #555;
-    }
-
-
-    .list-controls {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
-        padding: 12px 20px;
-        border-bottom: 1px solid var(--border);
-        background: #ffffff;
-        position: sticky;
-        top: var(--controls-top, 144px);
-        z-index: 8;
-    }
-
-    .list-note {
-        padding: 8px 20px;
-        border-bottom: 1px solid var(--border);
-        background: #faf6f0;
-    }
-
-    .list-note p {
-        margin: 0;
-        font-size: 13px;
-        color: var(--muted);
-    }
-
-    .list-controls span#district-wrap {
-        display: none;
-        align-items: center;
-        gap: 10px;
-    }
-
-    #sort-key {
-        padding: 8px 10px;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        background: #fff;
-    }
-
-    #sort-dir {
-        padding: 8px 10px;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        background: #fff;
-        cursor: pointer;
-    }
-
-    #sort-dir.active {
-        border-color: var(--primary);
-        color: #0b3d91;
-    }
-
-
-    /* <select> */
-    .select-reset,
-    #sort-name,
-    #filter-region,
-    #filter-district,
-    #filter-category {
-        font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif;
-        color: var(--text);
-        height: 36px;
-        padding: 6px 12px;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        background: #fff;
-
-        display: inline-flex;
-        align-items: center;
-        vertical-align: middle;
-        appearance: none;
-        background-image:
-            linear-gradient(45deg, transparent 50%, #888 50%),
-            linear-gradient(135deg, #888 50%, transparent 50%),
-            linear-gradient(to right, #ddd, #ddd);
-        background-position:
-            calc(100% - 17px) 50%,
-            calc(100% - 12px) 50%,
-            calc(100% - 32px) 50%;
-        background-size: 5px 5px, 5px 5px, 1px 18px;
-        background-repeat: no-repeat;
-
-        transition: border-color .15s ease, box-shadow .15s ease;
-    }
-
-    /* hover */
-    #sort-name:hover,
-    #filter-region:hover,
-    #filter-district:hover,
-    #filter-category:hover {
-        border-color: #6e380b;
-    }
-
-
-    /* 🔽 未推出分頁：呈現不可用樣式 */
-    .tab-btn.tab-coming {
-        cursor: default;
-        color: #9aa3b2;
-        /* 比正常更淡 */
-        background: #f3f5f8;
-        /* 淺灰底 */
-        border: 1px solid var(--border);
-        opacity: 0.85;
-        /* 略微透明 */
-    }
-
-    /* 滑過時不要有 hover 強調（可選） */
-    .tab-btn.tab-coming:hover {
-        border-color: var(--border);
-        background: #f3f5f8;
-    }
-
-    /* 即使被點擊也不要有 active 效果（保護樣式） */
-    .tab-btn.tab-coming.active {
-        background: #f3f5f8 !important;
-        color: #9aa3b2 !important;
-        border-color: var(--border) !important;
-    }
-
-    .container-inline {
-        text-align: center;
-    }
-
-    .container-inline img,
-    .container-inline h1 {
-        display: inline-block;
-        vertical-align: middle;
-        /* Aligns them nicely in the middle */
-    }
-
-    .form-btn {
-        padding: 10px 14px;
-        background: #f1f5fb;
-        color: #e2914f;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        cursor: pointer;
-        font-weight: 600;
-    }
-
-    .form-btn.active {
-        background: #e2914f;
-        color: #f1f5fb;
-        border-color: var(--border);
-    }
-
-    .event-title {
-        margin: 0 0 8px 0;
-        font-size: 1.3em;
-        color: #333;
-    }
-
-    .date-line {
-        color: var(--text);
-        font-size: 13px;
-        font-weight: bold;
-        margin-top: 6px;
-        color: #d32f2f;
-    }
-
-    footer {
-        padding: 16px 20px;
-        color: #f1f5fb;
-        font-size: 12px;
-        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        width: 100%;
-        margin-bottom: 0;
-        top: 0;
-        overflow: hidden;
-    }
-    .social-links img {
-  width: 32px;
-  height: 32px;
-  margin: 0 15px;
-  transition: transform 0.2s ease;
+:root {
+    --primary: #a6622b;
+    --primary-dark: #6e380b;
+    --ink: #451c03;
+    --bg: #f7f7fb;
+    --warm-bg: #faf6f0;
+    --popup-bg: #fdf8e6;
+    --card-bg: #fff;
+    --text: #222;
+    --muted: #666;
+    --border: #e4e4ef;
+    --warm-border: #d4c4b2;
+    --khaki-bg: #e8dfcd;
+    --khaki-border: #a39781;
 }
-.social-links img:hover {
-  transform: scale(1.1);
+
+* {
+    box-sizing: border-box;
 }
-.footer-container p {
-  margin-top: 15px;
-  font-family: sans-serif;
-  color: #6c757d;
+
+html {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-y: scroll;
 }
-/* --- 1. 右上角突出的雙語切換按鈕 (Lang Toggle Button) --- */
+
+body {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    font-family: 'Lora', 'LXGW WenKai TC', 'Microsoft JhengHei', 'PingFang HK', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg);
+    background-image: url("images/stationery_bg.png");
+    color: var(--text);
+    min-height: 100vh;
+}
+
+/* 統一表單元件與地圖字體 */
+button,
+input,
+select,
+textarea,
+.leaflet-container,
+.custom-dropdown,
+.card {
+    font-family: inherit;
+}
+
+header,
+.tabs,
+.container-bg {
+    width: 100%;
+}
+
+/* --- Header --- */
+header {
+    padding: 14px 20px;
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+}
+
+.brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    min-width: 0;
+}
+
+.brand-link img {
+    flex-shrink: 0;
+}
+
+.brand-title {
+    margin: 0;
+    font-size: 20px;
+    color: var(--primary-dark);
+    line-height: 1.25;
+}
+
+/* --- 右上角雙語切換按鈕 --- */
 #lang-toggle-btn {
     padding: 8px 16px;
     cursor: pointer;
@@ -411,8 +102,10 @@
     color: #fff;
     font-weight: bold;
     font-size: 14px;
+    white-space: nowrap;
+    flex-shrink: 0;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 #lang-toggle-btn:hover {
@@ -424,7 +117,509 @@
     transform: translateY(1px);
 }
 
-/* --- 2. Footer 社群文字連結樣式 --- */
+/* --- Navigation Tabs --- */
+.tabs {
+    display: flex;
+    gap: 8px;
+    padding: 12px 20px;
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: var(--header-h, 79px);
+    z-index: 9;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.tabs.sub-tabs {
+    position: static;
+    background: var(--warm-bg);
+    border-bottom: 1px solid var(--warm-border);
+}
+
+.tab-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 14px;
+    background: #f1f5fb;
+    color: var(--primary-dark);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.tab-btn:hover {
+    border-color: var(--primary);
+}
+
+.tab-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+}
+
+.tab-btn.tab-coming {
+    cursor: default;
+    color: #9aa3b2;
+    background: #f3f5f8;
+    border: 1px solid var(--border);
+    opacity: 0.85;
+}
+
+.form-btn {
+    padding: 10px 14px;
+    background: #f1f5fb;
+    color: #c26f2b;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.form-btn.active {
+    background: #e2914f;
+    color: #fff;
+    border-color: #e2914f;
+}
+
+/* --- Views --- */
+.view {
+    display: none;
+}
+
+.view.active {
+    display: block;
+}
+
+#view-map {
+    position: relative;
+}
+
+.map-embed {
+    height: 70vh;
+    min-height: 420px;
+}
+
+#leaflet-map {
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+}
+
+/* --- Map Overlay Filter Bar --- */
+.map-filter-bar {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 76px);
+}
+
+.map-filter-label {
+    color: #4a433a;
+    font-weight: bold;
+    font-size: 14px;
+    white-space: nowrap;
+    text-shadow: 0 0 4px rgba(255, 255, 255, 0.95), 1px 1px 2px rgba(255, 255, 255, 0.95);
+}
+
+/* --- List Filter & Sort Panel --- */
+.filter-dropdown-container {
+    background: var(--warm-bg);
+    border-bottom: 1px solid var(--warm-border);
+    overflow: hidden;
+}
+
+#filter-toggle-btn {
+    display: none;
+}
+
+#list-controls-panel {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    padding: 14px 20px;
+    background: var(--warm-bg);
+}
+
+#list-controls-panel .control-row:first-child {
+    grid-column: 1 / -1;
+}
+
+#list-controls-panel .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    background: #fff;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--warm-border);
+}
+
+#list-controls-panel label {
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    margin-right: 8px;
+    font-size: 13px;
+}
+
+#list-controls-panel select {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    height: 34px;
+    padding: 4px 28px 4px 6px;
+    border: none;
+    background-color: transparent;
+    color: #333;
+    font-size: 14px;
+    cursor: pointer;
+    appearance: none;
+    background-image:
+        linear-gradient(45deg, transparent 50%, #7a6b5a 50%),
+        linear-gradient(135deg, #7a6b5a 50%, transparent 50%);
+    background-position:
+        calc(100% - 14px) 50%,
+        calc(100% - 9px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+}
+
+#list-controls-panel .control-row:hover {
+    border-color: var(--primary-dark);
+}
+
+.list-note {
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--warm-border);
+    background: var(--warm-bg);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.list-note p {
+    margin: 0;
+    font-size: 13px;
+    color: #8b3a1a;
+    line-height: 1.45;
+}
+
+/* --- Cards Grid --- */
+.cards {
+    padding: 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 16px;
+}
+
+.card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    gap: 12px;
+    align-items: start;
+    transition: box-shadow 0.2s ease, transform 0.1s ease;
+    cursor: pointer;
+}
+
+.card:hover {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+    transform: translateY(-1px);
+}
+
+.card.card-highlight {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(166, 98, 43, 0.25);
+}
+
+.logo-wrap {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    background: #fafafa;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-size: 32px;
+}
+
+.logo-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 6px;
+}
+
+.card h3 {
+    margin: 0 0 4px;
+    font-size: 16px;
+    color: var(--ink);
+}
+
+.en-name {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.address {
+    color: var(--text);
+    font-size: 13px;
+    margin-top: 6px;
+    line-height: 1.45;
+}
+
+.category {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #f5ece2;
+    color: var(--primary-dark);
+    font-size: 12px;
+}
+
+.links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.links a,
+.links button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fff;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.links a:hover,
+.links button:hover {
+    border-color: var(--primary);
+    background: var(--warm-bg);
+}
+
+.notice {
+    margin-top: 8px;
+    font-size: 12px;
+    color: #00618a;
+    background: #e6f5ff;
+    border: 1px solid #baf6ff;
+    padding: 8px;
+    border-radius: 8px;
+    line-height: 1.45;
+}
+
+/* --- Events --- */
+.event-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.event-title {
+    margin: 0;
+    font-size: 1.15em;
+    color: var(--ink);
+}
+
+.date-line {
+    font-size: 13px;
+    font-weight: bold;
+    margin-top: 6px;
+    color: #c62828;
+}
+
+.today-badge {
+    background-color: #e53935;
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: bold;
+    padding: 2px 8px;
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+    display: inline-block;
+}
+
+@keyframes todayGlow {
+    0% { opacity: 1; transform: scale(1); box-shadow: 0 0 4px rgba(229, 57, 53, 0.6); }
+    50% { opacity: 0.65; transform: scale(0.97); box-shadow: 0 0 12px rgba(229, 57, 53, 0.85); }
+    100% { opacity: 1; transform: scale(1); box-shadow: 0 0 4px rgba(229, 57, 53, 0.6); }
+}
+
+.today-badge-flash {
+    animation: todayGlow 1.5s infinite ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .today-badge-flash {
+        animation: none;
+    }
+}
+
+/* --- Loading / Empty / Error Status Box --- */
+.status-box {
+    grid-column: 1 / -1;
+    background: rgba(250, 246, 240, 0.95);
+    border: 1px solid var(--warm-border);
+    border-radius: 12px;
+    padding: 24px 20px;
+    text-align: center;
+    color: var(--primary-dark);
+    max-width: 480px;
+    width: 100%;
+    margin: 12px auto;
+    box-shadow: 0 2px 10px rgba(69, 28, 3, 0.08);
+}
+
+.status-box p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.status-error {
+    color: #a12622;
+    border-color: #e6b8b5;
+    background: #fff6f5;
+}
+
+.retry-btn {
+    margin-top: 12px;
+    padding: 8px 18px;
+    background: var(--primary-dark);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.retry-btn:hover {
+    opacity: 0.9;
+}
+
+/* --- Forms --- */
+.form-iframe {
+    display: block;
+    width: 100%;
+    height: min(820px, 78vh);
+    min-height: 540px;
+    border: 0;
+    background: #fff;
+}
+
+/* --- About Page --- */
+.about-main {
+    padding: 24px 16px 0;
+}
+
+.about-card {
+    max-width: 800px;
+    margin: 0 auto 24px;
+    padding: 24px;
+    background: rgba(250, 246, 240, 0.92);
+    border-radius: 12px;
+    border: 1px solid var(--warm-border);
+    color: var(--ink);
+    box-shadow: 0 4px 16px rgba(69, 28, 3, 0.08);
+}
+
+.about-section {
+    margin-bottom: 28px;
+}
+
+.about-section:last-child {
+    margin-bottom: 0;
+}
+
+.about-heading {
+    border-bottom: 2px solid var(--warm-border);
+    padding-bottom: 8px;
+    margin: 0 0 16px;
+    color: var(--primary-dark);
+}
+
+.about-text {
+    line-height: 1.7;
+    margin: 0 0 12px;
+}
+
+.about-center {
+    text-align: center;
+}
+
+.about-social-link {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: rgb(120, 60, 40);
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+/* --- Site Footer --- */
+.site-footer {
+    font-family: 'Trebuchet MS', Tahoma, sans-serif;
+    font-size: 16px;
+    color: var(--ink);
+    text-align: center;
+    padding: 20px 16px 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    background: rgba(250, 246, 240, 0.78);
+    border-top: 1px solid rgba(212, 196, 178, 0.7);
+}
+
+.footer-brand {
+    font-style: italic;
+    font-weight: 600;
+}
+
+.footer-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .footer-links a {
     font-family: system-ui, -apple-system, sans-serif;
     font-style: normal;
@@ -435,312 +630,258 @@
     transition: color 0.2s ease;
 }
 
-#ig-link:hover {
-    color: #e4405f !important; /* Instagram 經典粉紅 */
+.footer-links .footer-about {
+    font-weight: 600;
 }
 
-#threads-link:hover {
-    color: #000000 !important; /* Threads 經典黑 */
+.footer-ig:hover {
+    color: #e4405f;
+}
+
+.footer-threads:hover {
+    color: #000000;
+}
+
+.footer-about:hover {
+    color: var(--ink);
 }
 
 .footer-separator {
     font-style: normal;
     opacity: 0.4;
-    font-size: 13px;
-    color: rgb(69, 28, 3);
+    font-size: 12px;
+    color: var(--ink);
 }
 
-/* --- 1. 現代化 Sorting 與 Filtering 左右對齊排版 (全域基礎樣式) --- */
-#list-controls-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+/* --- Leaflet Map Vintage Styling --- */
+.leaflet-tile-pane {
+    filter: sepia(20%) contrast(95%) brightness(95%);
 }
 
-/* 每一行用 control-row 包裹，實現完美的左右對齊 */
-#list-controls-panel .control-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
+.leaflet-control-attribution {
+    opacity: 0.35 !important;
+    background: transparent !important;
+    pointer-events: none;
 }
 
-/* 左側的文字 Label 樣式 */
-#list-controls-panel label {
-    font-weight: 500;
-    color: rgb(69, 28, 3);
-    white-space: nowrap;
-    margin-right: 12px;
+.leaflet-control-attribution a {
+    color: #4a433a !important;
+    pointer-events: auto;
 }
 
-/* 右側的下拉選單統一寬度與對齊 */
-#list-controls-panel select {
-    flex: 1;
-    max-width: 65%; /* 確保右側選單長度一致 */
-    padding: 8px 12px;
+.leaflet-popup-content-wrapper {
+    background-color: var(--popup-bg);
+    color: var(--ink);
     border-radius: 8px;
-    border: 1px solid #d4c4b2;
-    background-color: #fff;
-    color: #333;
-    font-size: 14px;
+    box-shadow: 0 4px 12px rgba(69, 28, 3, 0.15);
 }
 
-/* 確保 District 的 wrap 內部結構一致 */
-#district-wrap {
-    display: flex !important;
+.leaflet-popup-tip {
+    background-color: var(--popup-bg);
+}
+
+.leaflet-popup-close-button {
+    color: var(--ink) !important;
+}
+
+.leaflet-popup-close-button:hover {
+    color: #e4405f !important;
+}
+
+/* Map Popup Card Content */
+.shop-popup {
+    min-width: 210px;
+    max-width: 260px;
+    font-family: inherit;
+}
+
+.popup-logo {
+    width: 100%;
+    max-height: 110px;
+    object-fit: contain;
+    margin-bottom: 8px;
+    border-radius: 4px;
+    display: block;
+}
+
+.popup-title {
+    margin: 0 0 5px;
+    color: var(--primary-dark);
+    font-size: 16px;
+}
+
+.popup-category {
+    display: inline-block;
+    background: #f0e4d8;
+    color: var(--primary-dark);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+.popup-address {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: #555;
+    line-height: 1.45;
+}
+
+.popup-remark {
+    margin: 0 0 10px;
+    font-size: 12px;
+    color: #8b5a2b;
+    font-style: italic;
+    background: #f9f0d8;
+    padding: 5px 7px;
+    border-radius: 4px;
+}
+
+.popup-actions {
+    display: flex;
     align-items: center;
+    gap: 6px;
     width: 100%;
 }
 
-#district-wrap label {
-    width: auto;
+.popup-nav-btn {
+    flex: 1;
+    padding: 7px 8px;
+    background: var(--primary-dark);
+    color: #fff !important;
+    text-decoration: none;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    transition: opacity 0.2s ease;
 }
 
+.popup-nav-btn:hover {
+    opacity: 0.9;
+}
 
-/* --- 1. 篩選與排序容器（桌面與手機共用外框與背景） --- */
-.filter-dropdown-container {
-    background: #faf6f0;
-    border: 1px solid #d4c4b2;
-    margin-bottom: 0px;
+.popup-icon-btn,
+.map-share-btn {
+    padding: 5px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.popup-icon-btn:hover,
+.map-share-btn:hover {
+    opacity: 0.75;
+    background: rgba(110, 56, 11, 0.08);
+}
+
+.user-location-popup {
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--ink);
+    text-align: center;
+}
+
+/* Zoom & Locate Controls */
+.leaflet-bar {
+    border: 1px solid var(--khaki-border) !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15) !important;
+    border-radius: 4px !important;
     overflow: hidden;
 }
 
-/* 桌面版預設：隱藏收合按鈕 */
-#filter-toggle-btn {
-    display: none;
-}
-
-/* --- 2. 桌面版（寬螢幕）佈局：Sorting 自己一行，三個 Filter 同一行 --- */
-#list-controls-panel {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr); /* 建立三等分網格 */
-    gap: 12px;
-    padding: 16px;
-    background: #faf6f0;
-}
-
-/* 讓 Sorting (sort-name 的外層 control-row) 自己佔滿整行 (3格全佔) */
-#list-controls-panel .control-row:first-child {
-    grid-column: 1 / -1;
-}
-
-/* 每一行內部 Label 與 Select 的左右排列或上下微調 */
-#list-controls-panel .control-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    background: #fff;
-    padding: 6px 10px;
-    border-radius: 8px;
-    border: 1px solid #d4c4b2;
-}
-
-/* 左側的文字 Label 樣式 */
-#list-controls-panel label {
-    font-weight: 500;
-    color: rgb(69, 28, 3);
-    white-space: nowrap;
-    margin-right: 8px;
-    font-size: 13px;
-}
-
-/* 右側的下拉選單 */
-#list-controls-panel select {
-    flex: 1;
-    width: 100%;
-    padding: 4px;
-    border: none;
-    background: transparent;
-    color: #333;
-    font-size: 14px;
-    outline: none;
-    cursor: pointer;
-}
-
-/* 確保 District 的 wrap 內部結構一致 */
-#district-wrap {
-    display: flex !important;
-    align-items: center;
-    width: 100%;
-}
-
-
-/* --- 3. 手機版（小於 768px）專用收合與直式排版 --- */
-@media screen and (max-width: 768px) {
-    /* 手機版顯示收合按鈕 Bar */
-    #filter-toggle-btn {
-        display: block;
-        width: 100%;
-        padding: 5px 16px;
-        background-color: #f4ece1;
-        border: none;
-        border-bottom: 1px solid #d4c4b2;
-        border-radius: 0;
-        color: rgb(69, 28, 3);
-        font-weight: bold;
-        font-size: 15px;
-        cursor: pointer;
-        text-align: center;
-        transition: background 0.2s;
-    }
-
-    #filter-toggle-btn:hover {
-        background-color: #e6dac8;
-    }
-
-    /* 手機版改回單欄直式排列，並預設收起 */
-    #list-controls-panel {
-        display: none !important;
-        grid-template-columns: 1fr; /* 手機版變回單欄 */
-        gap: 10px;
-        padding: 5px;
-    }
-
-    /* 手機版點擊展開時顯示 */
-    #list-controls-panel.expanded {
-        display: grid !important;
-    }
-
-    /* 手機版每一行的框線與背景調整 */
-    #list-controls-panel .control-row {
-        background: #faf6f0;
-        border: 1px solid #d4c4b2;
-        padding: 5px 12px;
-    }
-}
-/* 將地圖底圖層加上復古/啡色濾鏡 */
-.leaflet-tile-pane {
-    /* sepia(50%) 加上復古黃褐色，contrast(95%) 令畫面柔和啲 */
-    filter: sepia(20%) contrast(95%) brightness(95%);
-    /* 你可以自己更改 50% 呢個數值，越大就越啡/越黃 */
-}
-
-/* 保留地圖右下角版權，但極度降低存在感 */
-.leaflet-control-attribution {
-    opacity: 0.35 !important; /* 透明度降到 35% */
-    background: transparent !important; /* 拎走預設嘅白色底框，完美融入地圖 */
-    pointer-events: none; /* 唔小心撳到都唔會干擾操作 */
-}
-
-/* 將版權入面嘅藍色超連結，轉返做柔和嘅灰啡色 */
-.leaflet-control-attribution a {
-    color: #4a433a !important; 
-    pointer-events: auto; /* 保留返條 Link 可以畀人有心去撳 */
-}
-/* 1. 更改 Popup 卡片主體嘅底色同外觀 */
-.leaflet-popup-content-wrapper {
-    background-color: #fdf8e6; /* 呢個係柔和嘅米黃色，你可以換成你鍾意嘅色碼 */
-    color: #451c03; /* 配合返你網站嘅深啡色字體 */
-    border-radius: 8px; /* 卡片圓角 */
-    box-shadow: 0 4px 12px rgba(69, 28, 3, 0.15); /* 啡色系嘅柔和陰影 */
-}
-
-/* 2. 更改卡片底部指住 Marker 嘅小三角形，必須同上面底色一致 */
-.leaflet-popup-tip {
-    background-color: #fdf8e6; /* 必須同 content-wrapper 嘅顏色一樣 */
-}
-
-/* 3. （選擇性）更改卡片右上角「X」關閉按鈕嘅顏色 */
-.leaflet-popup-close-button {
-    color: #451c03 !important; /* 轉做深啡色 */
-}
-.leaflet-popup-close-button:hover {
-    color: #e4405f !important; /* 滑鼠移過去變紅色 */
-}
-
-/* ---  (+/-)  --- */
-.leaflet-bar {
-    border: 1px solid #a39781 !important; /* 外框顏色，同 Select 一樣 */
-    box-shadow: 0 2px 5px rgba(0,0,0,0.15) !important; /* 統一懸浮陰影 */
-    border-radius: 4px !important; /* 統一圓角 */
-    overflow: hidden; /* 確保入面啲掣唔會凸出圓角 */
-}
-
 .leaflet-bar a {
-    background-color: #e8dfcd !important; /* 卡其色底色 */
-    color: #4a433a !important; /* 灰啡色字體 */
-    border-bottom: 1px solid #a39781 !important; /* 中間嘅分隔線 */
+    background-color: var(--khaki-bg) !important;
+    color: #4a433a !important;
+    border-bottom: 1px solid var(--khaki-border) !important;
     transition: background-color 0.2s ease;
 }
 
-/* 滑鼠移過去嗰陣稍微加深顏色，提升點擊感 */
+.leaflet-bar a.leaflet-locate-btn {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
 .leaflet-bar a:hover {
     background-color: #dcd0b8 !important;
     color: #4a433a !important;
 }
 
-/* 確保最底個掣唔好多咗條底線 */
 .leaflet-bar a:last-child {
     border-bottom: none !important;
 }
 
-/* --- 對齊 Filter Bar --- */
-/* 將預設嘅 margin 改做 15px，同你 Filter Bar 嘅 top: 15px 完美水平對齊 */
 .leaflet-top .leaflet-control {
-    margin-top: 15px !important; 
-    margin-left: 15px !important; 
+    margin-top: 15px !important;
+    margin-left: 15px !important;
 }
 
-/* 令所有圖釘圖片自動產生完美貼邊嘅立體陰影 */
 .leaflet-marker-icon {
     filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, 0.4));
 }
 
-/* --- Marker Cluster 搶眼高對比色系 (復古磚紅) --- */
-/* 外圍嘅半透明光暈 */
+/* --- Marker Cluster --- */
 .marker-cluster-small,
 .marker-cluster-medium,
 .marker-cluster-large {
-    background-color: rgba(211, 84, 0, 0.4) !important; /* 亮橙紅色光暈 */
+    background-color: rgba(211, 84, 0, 0.4) !important;
 }
 
-/* 中心圓圈同文字 */
 .marker-cluster-small div,
 .marker-cluster-medium div,
 .marker-cluster-large div {
-    background-color: #d35400 !important; /* 搶眼嘅復古磚紅色 */
-    color: #fff !important; /* 白色數字 */
+    background-color: #d35400 !important;
+    color: #fff !important;
     font-family: inherit;
     font-weight: bold;
-    border: 2px solid #fff; /* 加粗白色邊框，令佢喺地圖上強烈凸出 */
-    box-shadow: 0 2px 5px rgba(0,0,0,0.3); /* 加深陰影，增強立體感 */
+    border: 2px solid #fff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
-/* --- 自訂圖片下拉選單 --- */
+/* --- Custom Map Category Dropdown --- */
 .custom-dropdown {
     position: relative;
-    font-family: inherit;
     font-size: 14px;
     color: #4a433a;
     user-select: none;
-    min-width: 180px; /* 由 140px 改為 180px */
+    min-width: 170px;
 }
 
 .dropdown-selected {
     display: flex;
     align-items: center;
     padding: 6px 12px;
-    background: rgba(232, 223, 205, 0.95);
-    border: 1px solid #a39781;
+    background: rgba(232, 223, 205, 0.96);
+    border: 1px solid var(--khaki-border);
     border-radius: 4px;
     cursor: pointer;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
     gap: 8px;
 }
 
 .dropdown-icon {
-    width: 14px; /* 配合字體大細縮放圖釘 */
+    width: 14px;
     height: auto;
+    flex-shrink: 0;
 }
 
 .dropdown-arrow {
     margin-left: auto;
     font-size: 10px;
-    transition: transform 0.2s;
+    transition: transform 0.2s ease;
 }
 
-/* 打開選單時箭頭向上 */
 .custom-dropdown.open .dropdown-arrow {
     transform: rotate(180deg);
 }
@@ -749,21 +890,18 @@
     position: absolute;
     top: 100%;
     left: 0;
-    /* 刪除咗 right: 0; 唔再限死佢嘅右邊界 */
-    
-    min-width: 100%; /* 確保最少同上面個掣一樣闊 */
-    width: max-content; /* 新增呢句：強制個框自動撐到跟最長嗰行字一樣闊 */
-    
+    min-width: 100%;
+    width: max-content;
     margin-top: 4px;
     background: rgba(232, 223, 205, 0.98);
-    border: 1px solid #a39781;
+    border: 1px solid var(--khaki-border);
     border-radius: 4px;
-    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
     display: none;
     flex-direction: column;
     max-height: 300px;
     overflow-y: auto;
-    overflow-x: hidden; /* 徹底封殺橫向 Scrollbar */
+    overflow-x: hidden;
     z-index: 1001;
 }
 
@@ -777,11 +915,15 @@
     padding: 8px 12px;
     cursor: pointer;
     gap: 10px;
-    transition: background 0.2s;
-    white-space: nowrap; /* 新增呢句：強制所有字喺同一行，唔准斷行 */
+    transition: background-color 0.2s ease;
+    white-space: nowrap;
 }
-.dropdown-item:hover {
+
+.dropdown-item:hover,
+.dropdown-item:focus,
+.dropdown-item.is-selected {
     background: #dcd0b8;
+    outline: none;
 }
 
 .dropdown-item img {
@@ -789,33 +931,18 @@
     height: auto;
 }
 
-/* --- Deep-link highlight & Share Toast --- */
-.card.card-highlight {
-    border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(166, 98, 43, 0.25);
+.dropdown-count {
+    opacity: 0.65;
+    font-size: 12px;
 }
 
-.map-share-btn {
-    padding: 4px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    transition: opacity 0.2s;
-}
-
-.map-share-btn:hover {
-    opacity: 0.7;
-}
-
+/* --- Share / Notification Toast --- */
 .share-toast {
     position: fixed;
     left: 50%;
     bottom: 24px;
     transform: translateX(-50%) translateY(16px);
-    background: #6e380b;
+    background: var(--primary-dark);
     color: #fff;
     padding: 10px 18px;
     border-radius: 999px;
@@ -825,6 +952,8 @@
     pointer-events: none;
     transition: opacity 0.2s ease, transform 0.2s ease;
     z-index: 2000;
+    max-width: 90vw;
+    text-align: center;
 }
 
 .share-toast.visible {
@@ -832,3 +961,97 @@
     transform: translateX(-50%) translateY(0);
 }
 
+/* --- Keyboard Focus Ring --- */
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+.dropdown-selected:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+/* --- Mobile Responsive (< 768px) --- */
+@media screen and (max-width: 768px) {
+    header {
+        padding: 10px 14px;
+    }
+
+    .brand-title {
+        font-size: 17px;
+    }
+
+    #lang-toggle-btn {
+        padding: 6px 12px;
+        font-size: 13px;
+    }
+
+    .tabs {
+        padding: 8px 8px;
+        gap: 4px;
+    }
+
+    .tab-btn {
+        padding: 7px 8px;
+        font-size: 12px;
+    }
+
+    .map-filter-bar {
+        top: 12px;
+        left: 12px;
+    }
+
+    .custom-dropdown {
+        min-width: 150px;
+    }
+
+    #filter-toggle-btn {
+        display: block;
+        width: 100%;
+        padding: 10px 16px;
+        background-color: #f4ece1;
+        border: none;
+        border-bottom: 1px solid var(--warm-border);
+        border-radius: 0;
+        color: var(--ink);
+        font-weight: bold;
+        font-size: 14px;
+        cursor: pointer;
+        text-align: center;
+        transition: background-color 0.2s ease;
+    }
+
+    #filter-toggle-btn:hover {
+        background-color: #e6dac8;
+    }
+
+    #list-controls-panel {
+        display: none;
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding: 10px 12px;
+    }
+
+    #list-controls-panel.expanded {
+        display: grid;
+    }
+
+    #list-controls-panel .control-row {
+        background: #fff;
+        padding: 4px 10px;
+    }
+
+    .cards {
+        padding: 14px;
+        gap: 12px;
+    }
+
+    .links a,
+    .links button {
+        width: 40px;
+        height: 40px;
+    }
+
+    .about-card {
+        padding: 18px;
+    }
+}
