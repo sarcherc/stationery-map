@@ -1,7 +1,10 @@
-name: Get Latest List (Update Share Pages)
+name: Get Latest List (Sync Data, OG Cards & Share Pages)
 
 on:
   workflow_dispatch:
+  schedule:
+    # 每日香港時間早上 06:00 (UTC 22:00) 自動同步最新小店與活動清單
+    - cron: '0 22 * * *'
 
 permissions:
   contents: write
@@ -22,17 +25,23 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Generate share pages from Google Sheet
+      - name: Install Pillow and CJK fonts for OG cards
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          python -m pip install --upgrade pillow
+
+      - name: Sync Google Sheets, generate OG cards, share pages & sitemap
         run: python generate_shares.py
 
-      - name: Commit and push updated share pages
+      - name: Commit and push updated files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add share/ sitemap.xml
+          git add data/ share/ sitemap.xml
           if git diff --cached --quiet; then
-            echo "No changes in share/ or sitemap.xml."
+            echo "No changes in data/, share/, or sitemap.xml."
             exit 0
           fi
-          git commit -m "Update store share pages and sitemap from Google Sheet"
+          git commit -m "Sync latest store/event data, OG cards, share pages & sitemap"
           git push

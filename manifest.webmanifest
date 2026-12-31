@@ -1,0 +1,24 @@
+{
+  "name": "香港文具小店地圖 Indie Stationery Store Map (HK)",
+  "short_name": "文具小店地圖",
+  "description": "專為文具控與手帳愛好者而設！發掘香港隱世文具店、風格選物店、鋼筆店、印章與文創活動。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#faf6f0",
+  "theme_color": "#a6622b",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./favicon.png",
+      "sizes": "96x96",
+      "type": "image/png"
+    },
+    {
+      "src": "./images/logo.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

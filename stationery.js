@@ -1,16 +1,86 @@
 // --- 香港文具小店地圖主程式 (Stationery Map Main Logic) ---
 const SHOPS_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1q1OCwmfDULPzFwB-X6hobEqiz7QTJkyO/gviz/tq?tqx=out:json';
 const EVENTS_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1Nch0RpHdftPL4GGANMvLUaL9uFKjzBIoKInhef3wXDk/gviz/tq?tqx=out:json&sheet=event&gid=0';
+const STATIC_SHOPS_URL = './data/shops.json';
+const STATIC_EVENTS_URL = './data/events.json';
+const REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLScK4UVCy45GkB5FXCCbxondR-MQN4dsReOnAU5dJt9Dsj72rw/viewform';
 
 const STORAGE_WISHLIST_KEY = 'stationery_map_wishlist';
 const STORAGE_VISITED_KEY = 'stationery_map_visited';
 
+// 精選香港文具散步路線 (Curated Stationery Walking Trails)
+const CURATED_TRAILS = [
+    {
+        id: 'sham-shui-po',
+        area_zh: '九龍 · 深水埗 / 太子',
+        area_en: 'Sham Shui Po & Prince Edward',
+        title_zh: '深水埗鋼筆與老街文具線',
+        title_en: 'Sham Shui Po Pens & Indie Trail',
+        desc_zh: '由大南街鋼筆專賣出發，串連樓上文具選物店與老字號街坊文具。',
+        desc_en: 'Start at Tai Nan Street fountain pen specialists, winding through indie upstairs shops and neighborhood classics.',
+        slugs: ['muze-pens', 'siugreat-stationery', 'many-stationery', 'tigerstationery', 'chi-shing-stationery']
+    },
+    {
+        id: 'kwun-tong',
+        area_zh: '九龍東 · 觀塘 / 九龍灣',
+        area_en: 'Kwun Tong & Kowloon Bay',
+        title_zh: '觀塘工廈文具尋寶線',
+        title_en: 'Kwun Tong Industrial Gems Trail',
+        desc_zh: '深入觀塘商場與工廈，一次走訪手帳選物店、風格文房具與預約制紙膠帶小店。',
+        desc_en: 'Explore Kwun Tong malls and industrial studios for journals, stamps, and appointment-only washi tape gems.',
+        slugs: ['papeteri-stationery-kwun-tong', 'mouthyukyuk', 'paperhood', 'circle-tape']
+    },
+    {
+        id: 'cwb-tin-hau',
+        area_zh: '港島 · 銅鑼灣 / 天后',
+        area_en: 'Causeway Bay & Tin Hau',
+        title_zh: '銅鑼灣＋天后文具漫步',
+        title_en: 'Causeway Bay & Tin Hau Stroll',
+        desc_zh: '輕鬆步行十餘分鐘，由鬧市樓上文房具走到天后地舖御書房。',
+        desc_en: 'An easy walk linking cozy Causeway Bay stationery boutiques with Tin Hau street-level favorites.',
+        slugs: ['the-tree-stationery', 'journalize', 'papeteri-stationery-tin-hau']
+    },
+    {
+        id: 'central-sheung-wan',
+        area_zh: '港島 · 中環 / 上環',
+        area_en: 'Central & Sheung Wan',
+        title_zh: '中上環懷舊筆店與選物線',
+        title_en: 'Central & Sheung Wan Heritage Trail',
+        desc_zh: '從中環街市風格文創出發，細味老派鋼筆行、本地經典文具店與日系選物。',
+        desc_en: 'From Central Market indie design to heritage pen dealers and Japanese curated stationery.',
+        slugs: ['neomu-neomu', 'yat-fat-stationers', 'sincere-stationery', 'kwong-lan-pen-company', 'gift-idea']
+    },
+    {
+        id: 'san-po-kong-mk',
+        area_zh: '九龍 · 新蒲崗 / 旺角',
+        area_en: 'San Po Kong & Mong Kok',
+        title_zh: '新蒲崗＋旺角手帳選物線',
+        title_en: 'San Po Kong & Mong Kok Curated Trail',
+        desc_zh: '一次收集新蒲崗工廈人氣文房具與旺角上海街／花園商業大廈特色小店。',
+        desc_en: 'Combine popular San Po Kong loft stationery studios with Mong Kok indie shops.',
+        slugs: ['maru-maru', 'silver-stationery-shop', 'funcolor', 'shiratama-hk']
+    },
+    {
+        id: 'west-kowloon-nt',
+        area_zh: '九龍西 · 荔枝角 / 葵興 / 荃灣',
+        area_en: 'Lai Chi Kok, Kwai Hing & Tsuen Wan',
+        title_zh: '荃灣線工廈文具探索線',
+        title_en: 'Tsuen Wan Line Studio Hopping',
+        desc_zh: '沿港鐵荃灣線發掘荔枝角、葵興與荃灣的隱世工廈文具房與風格選物店。',
+        desc_en: 'Hop along the Tsuen Wan MTR line to discover hidden industrial stationery studios.',
+        slugs: ['palette-library', 'nineone-hipster', 'yatbunzi', 'paperjoy-store', 'nocturnal']
+    }
+];
+
 let myMap = null;
 let markersLayer = null;
+let eventsLayer = null;
+let trailPolyline = null;
 let userMarker = null;
 let locateBtnEl = null;
 
 let allMarkers = [];
+let eventMarkers = [];
 let shareManifest = {};
 let highlightedShopKey = '';
 let rawShops = [];
@@ -18,13 +88,16 @@ let currentShops = [];
 let shopsLoadState = 'idle'; // 'idle' | 'loading' | 'loaded' | 'error'
 let eventsLoadState = 'idle';
 
-// Phase 2 state: search, nearby distance, wishlist/visited, shared list
+// Phase 2 & 3 state
 let searchQuery = '';
 let activePocket = 'all'; // 'all' | 'wishlist' | 'visited' | 'unvisited'
 let userCoords = null; // { lat, lng }
 let sharedListSet = null; // Set of slugs/keys when viewing a friend's shared list
 let sharedListMode = ''; // 'wishlist' | 'visited' | ''
 let pendingScrollHighlight = false;
+let activeTrailId = '';
+let showEventsOnMap = true;
+let lastSurpriseKey = '';
 
 const wishlistSet = readStoredSet(STORAGE_WISHLIST_KEY);
 const visitedSet = readStoredSet(STORAGE_VISITED_KEY);
@@ -36,6 +109,16 @@ let globalDistrictLabels = {};
 let globalCategoryLabels = {};
 let globalDistrictCounts = {};
 let globalCategoryCounts = {};
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+        return await fetch(url, controller ? { ...options, signal: controller.signal } : options);
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
 
 function readStoredSet(storageKey) {
     try {
@@ -552,6 +635,8 @@ function initMap() {
         disableClusteringAtZoom: 16
     }).addTo(myMap);
 
+    eventsLayer = L.layerGroup().addTo(myMap);
+
     const zoomControl = document.querySelector('.leaflet-control-zoom');
     if (zoomControl) {
         const locateBtn = document.createElement('a');
@@ -579,6 +664,7 @@ function buildPopupHtml(s) {
     const navText = escapeHtml(tr('navBtn', 'Google Maps 導航'));
     const shareLabel = escapeHtml(tr('shareBtn', '分享小店'));
     const copyLabel = escapeHtml(tr('copyAddressBtn', '複製地址'));
+    const reportLabel = escapeHtml(tr('reportOutdatedLink', '資訊有誤或已搬遷？回報更新'));
 
     const wishActive = isWishlisted(s);
     const visActive = isVisited(s);
@@ -660,6 +746,9 @@ function buildPopupHtml(s) {
                 ${blogBtn}
                 ${copyBtn}
                 ${shareBtn}
+            </div>
+            <div class="popup-report-row">
+                <a href="${escapeHtml(REPORT_FORM_URL)}" target="_blank" rel="noopener noreferrer" class="popup-report-link" data-track="report_outdated" data-shop-name="${shopName}">${reportLabel}</a>
             </div>
         </div>
     `;
@@ -916,6 +1005,7 @@ function hasActiveFilters() {
         (filterRegionEl && filterRegionEl.value) ||
         (filterDistrictEl && filterDistrictEl.value) ||
         activePocket !== 'all' ||
+        activeTrailId ||
         (sharedListSet && sharedListSet.size > 0)
     );
 }
@@ -978,6 +1068,7 @@ function resetAllFilters({ silent = false } = {}) {
 
     activePocket = 'all';
     if (sharedListSet) clearSharedListMode();
+    if (activeTrailId) clearActiveTrail({ silent: true });
 
     if (filterCategoryEl) filterCategoryEl.value = '';
     if (filterRegionEl) filterRegionEl.value = '';
@@ -1529,6 +1620,213 @@ function renderCards(shops) {
     });
 }
 
+// --- Curated Stationery Trails & Surprise Me Gacha ---
+function getActiveTrail() {
+    if (!activeTrailId) return null;
+    return CURATED_TRAILS.find(t => t.id === activeTrailId) || null;
+}
+
+function getTrailShops(trail) {
+    if (!trail) return [];
+    const bySlug = new Map(rawShops.filter(s => s._slug).map(s => [s._slug, s]));
+    return trail.slugs.map(slug => bySlug.get(slug)).filter(Boolean);
+}
+
+function buildTrailGoogleMapsUrl(shops) {
+    const coords = shops
+        .map(s => [parseFloat(s.Lat), parseFloat(s.Lng)])
+        .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+    if (coords.length === 0) return '#';
+    if (coords.length === 1) {
+        return `https://www.google.com/maps/search/?api=1&query=${coords[0][0]},${coords[0][1]}`;
+    }
+    const fmt = ([lat, lng]) => `${lat},${lng}`;
+    const origin = fmt(coords[0]);
+    const destination = fmt(coords[coords.length - 1]);
+    const waypoints = coords.slice(1, -1).map(fmt).join('|');
+    const url = new URL('https://www.google.com/maps/dir/');
+    url.searchParams.set('api', '1');
+    url.searchParams.set('travelmode', 'walking');
+    url.searchParams.set('origin', origin);
+    url.searchParams.set('destination', destination);
+    if (waypoints) url.searchParams.set('waypoints', waypoints);
+    return url.href;
+}
+
+function drawActiveTrailLine() {
+    if (trailPolyline && myMap) {
+        myMap.removeLayer(trailPolyline);
+        trailPolyline = null;
+    }
+    const trail = getActiveTrail();
+    if (!trail || !myMap || typeof L === 'undefined') return;
+
+    const stops = getTrailShops(trail)
+        .map(s => [parseFloat(s.Lat), parseFloat(s.Lng)])
+        .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+
+    if (stops.length >= 2) {
+        trailPolyline = L.polyline(stops, {
+            color: '#a6622b',
+            weight: 3.5,
+            opacity: 0.78,
+            dashArray: '7, 8'
+        }).addTo(myMap);
+    }
+}
+
+function renderTrailsDrawer() {
+    const grid = document.getElementById('trails-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    const isEn = getLang() === 'en';
+    CURATED_TRAILS.forEach(trail => {
+        const matchedShops = getTrailShops(trail);
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `trail-card ${trail.id === activeTrailId ? 'is-active' : ''}`;
+        card.dataset.trailId = trail.id;
+
+        const top = document.createElement('div');
+        top.className = 'trail-card-top';
+
+        const area = document.createElement('span');
+        area.className = 'trail-area-badge';
+        area.textContent = isEn ? trail.area_en : trail.area_zh;
+
+        const count = document.createElement('span');
+        count.className = 'trail-count-badge';
+        count.textContent = trFmt('trailStopsCount', { count: matchedShops.length }, `${matchedShops.length} 間小店`);
+
+        top.appendChild(area);
+        top.appendChild(count);
+
+        const title = document.createElement('div');
+        title.className = 'trail-card-title';
+        title.textContent = isEn ? trail.title_en : trail.title_zh;
+
+        const desc = document.createElement('div');
+        desc.className = 'trail-card-desc';
+        desc.textContent = isEn ? trail.desc_en : trail.desc_zh;
+
+        card.appendChild(top);
+        card.appendChild(title);
+        card.appendChild(desc);
+
+        card.addEventListener('click', () => activateTrail(trail.id));
+        grid.appendChild(card);
+    });
+}
+
+function renderActiveTrailBar() {
+    const bar = document.getElementById('active-trail-bar');
+    if (!bar) return;
+
+    const trail = getActiveTrail();
+    if (!trail) {
+        bar.hidden = true;
+        return;
+    }
+
+    const isEn = getLang() === 'en';
+    const stops = getTrailShops(trail);
+    const titleEl = document.getElementById('active-trail-title');
+    const descEl = document.getElementById('active-trail-desc');
+    const gmapsEl = document.getElementById('active-trail-gmaps');
+    const stopsEl = document.getElementById('active-trail-stops');
+
+    if (titleEl) {
+        titleEl.textContent = `${tr('trailActivePrefix', '散步路線：')}${isEn ? trail.title_en : trail.title_zh}`;
+    }
+    if (descEl) {
+        descEl.textContent = isEn ? trail.desc_en : trail.desc_zh;
+    }
+    if (gmapsEl) {
+        gmapsEl.href = buildTrailGoogleMapsUrl(stops);
+    }
+    if (stopsEl) {
+        stopsEl.innerHTML = '';
+        stops.forEach((shop, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'trail-stop-chip';
+            btn.textContent = `${idx + 1}. ${getShopDisplayName(shop)}`;
+            btn.addEventListener('click', () => focusShopOnMap(shop));
+            stopsEl.appendChild(btn);
+        });
+    }
+
+    bar.hidden = false;
+}
+
+function activateTrail(trailId) {
+    const trail = CURATED_TRAILS.find(t => t.id === trailId);
+    if (!trail) return;
+
+    activeTrailId = trail.id;
+    const drawer = document.getElementById('trails-drawer');
+    const toggleBtn = document.getElementById('trails-toggle-btn');
+    if (drawer) drawer.hidden = true;
+    if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        toggleBtn.classList.add('active');
+    }
+
+    renderTrailsDrawer();
+    renderActiveTrailBar();
+    applyAndRender();
+    trackEvent('activate_trail', { trail_id: trail.id });
+
+    setTimeout(() => {
+        if (myMap) myMap.invalidateSize();
+        drawActiveTrailLine();
+        fitMapToCurrentMarkers();
+    }, 120);
+}
+
+function clearActiveTrail({ silent = false } = {}) {
+    activeTrailId = '';
+    if (trailPolyline && myMap) {
+        myMap.removeLayer(trailPolyline);
+        trailPolyline = null;
+    }
+    const toggleBtn = document.getElementById('trails-toggle-btn');
+    if (toggleBtn) toggleBtn.classList.remove('active');
+
+    renderTrailsDrawer();
+    renderActiveTrailBar();
+    if (!silent) {
+        applyAndRender();
+        if (myMap) setTimeout(() => myMap.invalidateSize(), 100);
+    }
+}
+
+function triggerSurpriseMe() {
+    let pool = currentShops.filter(s => Number.isFinite(parseFloat(s.Lat)) && Number.isFinite(parseFloat(s.Lng)));
+    if (pool.length === 0) {
+        pool = rawShops.filter(s => Number.isFinite(parseFloat(s.Lat)) && Number.isFinite(parseFloat(s.Lng)));
+    }
+    if (pool.length === 0) {
+        showToast(tr('surpriseEmptyToast', '目前篩選結果沒有小店可以抽選。'));
+        return;
+    }
+
+    // Prefer unvisited stores if available so repeat users discover new spots
+    const unvisitedPool = pool.filter(s => !isVisited(s));
+    let candidates = unvisitedPool.length > 0 ? unvisitedPool : pool;
+    if (candidates.length > 1 && lastSurpriseKey) {
+        candidates = candidates.filter(s => s._key !== lastSurpriseKey);
+    }
+
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    lastSurpriseKey = picked._key;
+    trackEvent('surprise_me', { shop_name: picked.Name || '' });
+
+    focusShopOnMap(picked);
+    showToast(trFmt('surprisePickedToast', { name: getShopDisplayName(picked) }, `🎲 今天就去逛「${getShopDisplayName(picked)}」吧！`));
+}
+
 function applyAndRender() {
     if (!sortNameEl || !filterRegionEl || !filterDistrictEl || !filterCategoryEl) return;
 
@@ -1537,8 +1835,11 @@ function applyAndRender() {
     const district = filterDistrictEl.value;
     const category = filterCategoryEl.value;
     const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const activeTrail = getActiveTrail();
+    const trailSlugOrder = activeTrail ? new Map(activeTrail.slugs.map((slug, idx) => [slug, idx])) : null;
 
     const filtered = rawShops.filter(s => {
+        if (trailSlugOrder && (!s._slug || !trailSlugOrder.has(s._slug))) return false;
         if (sharedListSet && sharedListSet.size > 0 && !isInSet(sharedListSet, s)) return false;
 
         if (activePocket === 'wishlist' && !isWishlisted(s)) return false;
@@ -1558,6 +1859,9 @@ function applyAndRender() {
     });
 
     const sorted = filtered.sort((A, B) => {
+        if (trailSlugOrder) {
+            return (trailSlugOrder.get(A._slug) ?? 999) - (trailSlugOrder.get(B._slug) ?? 999);
+        }
         if (sortDir === 'nearest' && userCoords) {
             const distA = Number.isFinite(A._distanceKm) ? A._distanceKm : Infinity;
             const distB = Number.isFinite(B._distanceKm) ? B._distanceKm : Infinity;
@@ -1574,12 +1878,20 @@ function applyAndRender() {
     updateResultsSummary();
     renderCards(currentShops);
     updateMap(currentShops);
+    drawActiveTrailLine();
 }
 
 function handleInitialDeepLink() {
     const params = new URLSearchParams(window.location.search);
 
-    // 1. Check for shared pocket list (?list=slug1,slug2&mode=wishlist|visited)
+    // 1. Check for trail deep link (?trail=sham-shui-po)
+    const trailParam = (params.get('trail') || '').trim();
+    if (trailParam && CURATED_TRAILS.some(t => t.id === trailParam)) {
+        activateTrail(trailParam);
+        return;
+    }
+
+    // 2. Check for shared pocket list (?list=slug1,slug2&mode=wishlist|visited)
     const listParam = (params.get('list') || '').trim();
     if (listParam) {
         const ids = listParam.split(',').map(s => s.trim()).filter(Boolean);
@@ -1593,7 +1905,7 @@ function handleInitialDeepLink() {
         }
     }
 
-    // 2. Check for single shop deep link (?shop=slug)
+    // 3. Check for single shop deep link (?shop=slug)
     const shopParam = (params.get('shop') || '').trim();
     if (!shopParam) return;
 
@@ -1618,125 +1930,165 @@ function handleInitialDeepLink() {
     }
 }
 
+function hydrateShop(raw) {
+    const shop = {
+        'Name': safeText(raw['Name']).trim(),
+        'Name(English)': safeText(raw['Name(English)']).trim(),
+        'Logo': safeText(raw['Logo']).trim(),
+        'Address': safeText(raw['Address']).trim(),
+        'Address_en': safeText(raw['Address_en']).trim(),
+        'District': safeText(raw['District']).trim(),
+        'District_en': safeText(raw['District_en']).trim(),
+        'Website': safeText(raw['Website']).trim(),
+        'IG': safeText(raw['IG']).trim(),
+        'Category': safeText(raw['Category']).trim(),
+        'Category_en': safeText(raw['Category_en']).trim(),
+        'Remark': safeText(raw['Remark']).trim(),
+        'Remark_en': safeText(raw['Remark_en']).trim(),
+        'MapSite': safeText(raw['MapSite']).trim(),
+        'Lat': safeText(raw['Lat']).trim(),
+        'Lng': safeText(raw['Lng']).trim(),
+        'Blog': safeText(raw['Blog']).trim()
+    };
+
+    const [rZh, dZh] = splitDistrictPair(shop.District);
+    const [rEn, dEn] = splitDistrictPair(shop.District_en);
+    shop._regionZh = rZh;
+    shop._districtZh = dZh;
+    shop._regionEn = rEn;
+    shop._districtEn = dEn;
+    shop._regionKey = rZh || rEn;
+    shop._districtKey = dZh || dEn;
+    shop._catKey = shop.Category || shop.Category_en;
+    shop._key = getShopKey(shop);
+    shop._slug = shareManifest[shop._key] || '';
+    shop._distanceKm = Infinity;
+    shop._searchBlob = [
+        shop.Name,
+        shop['Name(English)'],
+        shop.Address,
+        shop.Address_en,
+        shop.District,
+        shop.District_en,
+        shop.Category,
+        shop.Category_en,
+        shop.Remark,
+        shop.Remark_en
+    ].join(' ').toLowerCase();
+    return shop;
+}
+
+async function fetchLiveShopsFromSheet() {
+    const res = await fetchWithTimeout(SHOPS_SHEET_URL, {}, 8000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = parseGvizResponse(await res.text());
+    const table = data.table || {};
+    const rows = table.rows || [];
+
+    const { colMap, skipFirstRow } = buildColumnMap(
+        table,
+        {
+            Name: ['name', '店名', '名稱'],
+            NameEn: ['name(english)', 'name_en', 'english name'],
+            Logo: ['logo'],
+            Address: ['address', '地址'],
+            AddressEn: ['address_en', 'address (en)', 'address(english)'],
+            District: ['district', '地區'],
+            DistrictEn: ['district_en', 'district (en)', 'district(english)'],
+            Website: ['website', '網站'],
+            IG: ['ig', 'instagram'],
+            Category: ['category', '類別'],
+            CategoryEn: ['category_en', 'category (en)', 'category(english)'],
+            Remark: ['remark', '備註'],
+            RemarkEn: ['remark_en', 'remark (en)', 'remark(english)'],
+            MapSite: ['mapsite', 'map site', 'google maps', 'google map'],
+            Lat: ['lat', 'latitude'],
+            Lng: ['lng', 'lon', 'longitude'],
+            Blog: ['blog', 'article', '文章']
+        },
+        {
+            Name: 2,
+            NameEn: 3,
+            Logo: 4,
+            Address: 5,
+            AddressEn: 6,
+            District: 7,
+            DistrictEn: 8,
+            Website: 9,
+            IG: 10,
+            Category: 11,
+            CategoryEn: 12,
+            Remark: 13,
+            RemarkEn: 14,
+            MapSite: 16,
+            Lat: 17,
+            Lng: 18,
+            Blog: 19
+        }
+    );
+
+    const dataRows = skipFirstRow ? rows.slice(1) : rows;
+    return dataRows.map(row => ({
+        'Name': readCellStr(row, colMap.Name),
+        'Name(English)': readCellStr(row, colMap.NameEn),
+        'Logo': readCellStr(row, colMap.Logo),
+        'Address': readCellStr(row, colMap.Address),
+        'Address_en': readCellStr(row, colMap.AddressEn),
+        'District': readCellStr(row, colMap.District),
+        'District_en': readCellStr(row, colMap.DistrictEn),
+        'Website': readCellStr(row, colMap.Website),
+        'IG': readCellStr(row, colMap.IG),
+        'Category': readCellStr(row, colMap.Category),
+        'Category_en': readCellStr(row, colMap.CategoryEn),
+        'Remark': readCellStr(row, colMap.Remark),
+        'Remark_en': readCellStr(row, colMap.RemarkEn),
+        'MapSite': readCellStr(row, colMap.MapSite),
+        'Lat': readCellStr(row, colMap.Lat),
+        'Lng': readCellStr(row, colMap.Lng),
+        'Blog': readCellStr(row, colMap.Blog)
+    }));
+}
+
 async function loadShops() {
     if (!cardsEl && !document.getElementById('leaflet-map')) return;
     shopsLoadState = 'loading';
     renderCards([]);
 
     try {
-        const [res, manifestRes] = await Promise.all([
-            fetch(SHOPS_SHEET_URL),
-            fetch('./share/manifest.json', { cache: 'no-cache' }).catch(() => null)
-        ]);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const manifestRes = await fetch('./share/manifest.json', { cache: 'no-cache' }).catch(() => null);
         if (manifestRes && manifestRes.ok) {
             shareManifest = await manifestRes.json().catch(() => ({}));
         }
 
-        const data = parseGvizResponse(await res.text());
-        const table = data.table || {};
-        const rows = table.rows || [];
+        let shopRecords = null;
+        let usedCache = false;
+        try {
+            shopRecords = await fetchLiveShopsFromSheet();
+        } catch (liveErr) {
+            console.warn('Live Google Sheet unavailable, falling back to static cache:', liveErr);
+            const cacheRes = await fetch(STATIC_SHOPS_URL);
+            if (!cacheRes.ok) throw liveErr;
+            const cachedPayload = await cacheRes.json();
+            shopRecords = Array.isArray(cachedPayload?.shops) ? cachedPayload.shops : [];
+            usedCache = true;
+        }
 
-        const { colMap, skipFirstRow } = buildColumnMap(
-            table,
-            {
-                Name: ['name', '店名', '名稱'],
-                NameEn: ['name(english)', 'name_en', 'english name'],
-                Logo: ['logo'],
-                Address: ['address', '地址'],
-                AddressEn: ['address_en', 'address (en)', 'address(english)'],
-                District: ['district', '地區'],
-                DistrictEn: ['district_en', 'district (en)', 'district(english)'],
-                Website: ['website', '網站'],
-                IG: ['ig', 'instagram'],
-                Category: ['category', '類別'],
-                CategoryEn: ['category_en', 'category (en)', 'category(english)'],
-                Remark: ['remark', '備註'],
-                RemarkEn: ['remark_en', 'remark (en)', 'remark(english)'],
-                MapSite: ['mapsite', 'map site', 'google maps', 'google map'],
-                Lat: ['lat', 'latitude'],
-                Lng: ['lng', 'lon', 'longitude'],
-                Blog: ['blog', 'article', '文章']
-            },
-            {
-                Name: 2,
-                NameEn: 3,
-                Logo: 4,
-                Address: 5,
-                AddressEn: 6,
-                District: 7,
-                DistrictEn: 8,
-                Website: 9,
-                IG: 10,
-                Category: 11,
-                CategoryEn: 12,
-                Remark: 13,
-                RemarkEn: 14,
-                MapSite: 16,
-                Lat: 17,
-                Lng: 18,
-                Blog: 19
-            }
-        );
-
-        const dataRows = skipFirstRow ? rows.slice(1) : rows;
-        rawShops = dataRows
-            .map(row => {
-                const shop = {
-                    'Name': readCellStr(row, colMap.Name),
-                    'Name(English)': readCellStr(row, colMap.NameEn),
-                    'Logo': readCellStr(row, colMap.Logo),
-                    'Address': readCellStr(row, colMap.Address),
-                    'Address_en': readCellStr(row, colMap.AddressEn),
-                    'District': readCellStr(row, colMap.District),
-                    'District_en': readCellStr(row, colMap.DistrictEn),
-                    'Website': readCellStr(row, colMap.Website),
-                    'IG': readCellStr(row, colMap.IG),
-                    'Category': readCellStr(row, colMap.Category),
-                    'Category_en': readCellStr(row, colMap.CategoryEn),
-                    'Remark': readCellStr(row, colMap.Remark),
-                    'Remark_en': readCellStr(row, colMap.RemarkEn),
-                    'MapSite': readCellStr(row, colMap.MapSite),
-                    'Lat': readCellStr(row, colMap.Lat),
-                    'Lng': readCellStr(row, colMap.Lng),
-                    'Blog': readCellStr(row, colMap.Blog)
-                };
-
-                const [rZh, dZh] = splitDistrictPair(shop.District);
-                const [rEn, dEn] = splitDistrictPair(shop.District_en);
-                shop._regionZh = rZh;
-                shop._districtZh = dZh;
-                shop._regionEn = rEn;
-                shop._districtEn = dEn;
-                shop._regionKey = rZh || rEn;
-                shop._districtKey = dZh || dEn;
-                shop._catKey = shop.Category || shop.Category_en;
-                shop._key = getShopKey(shop);
-                shop._slug = shareManifest[shop._key] || '';
-                shop._distanceKm = Infinity;
-                shop._searchBlob = [
-                    shop.Name,
-                    shop['Name(English)'],
-                    shop.Address,
-                    shop.Address_en,
-                    shop.District,
-                    shop.District_en,
-                    shop.Category,
-                    shop.Category_en,
-                    shop.Remark,
-                    shop.Remark_en
-                ].join(' ').toLowerCase();
-                return shop;
-            })
+        rawShops = shopRecords
+            .map(hydrateShop)
             .filter(shop => shop.Name && shop.Name !== 'Name');
 
         if (userCoords) recomputeShopDistances();
         shopsLoadState = 'loaded';
         updateDropdowns();
+        renderTrailsDrawer();
         applyAndRender();
         handleInitialDeepLink();
+
+        if (usedCache) {
+            showToast(tr('offlineFallbackToast', '網絡不穩，目前顯示已快取的離線資料'));
+        }
     } catch (err) {
-        console.error('Fail to load Google Sheet data:', err);
+        console.error('Fail to load shop data:', err);
         shopsLoadState = 'error';
         renderCards([]);
     }
@@ -1807,6 +2159,207 @@ function parseGvizDateCell(cell) {
     };
 }
 
+// --- Calendar Export (Google Calendar + .ics) & Event Map Layer ---
+function formatCompactDate(dateObj, addDays = 0) {
+    if (!dateObj) return '';
+    const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() + addDays);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}${m}${day}`;
+}
+
+function buildGoogleCalendarUrl(event) {
+    const startObj = event.startDateObj || parseLocalDate(event.dateStart);
+    const endObj = event.endDateObj || parseLocalDate(event.dateEnd) || startObj;
+    if (!startObj) return '';
+
+    const dates = `${formatCompactDate(startObj, 0)}/${formatCompactDate(endObj, 1)}`;
+    const location = [event.venue, event.address].filter(Boolean).join(', ');
+    const detailsParts = [];
+    if (event.host) detailsParts.push(`${tr('organizerPrefix', '主辦：')}${event.host}`);
+    if (event.remark) detailsParts.push(event.remark);
+    if (event.site) detailsParts.push(event.site);
+
+    const url = new URL('https://calendar.google.com/calendar/render');
+    url.searchParams.set('action', 'TEMPLATE');
+    url.searchParams.set('text', event.name || tr('unnamedEvent', '未命名活動'));
+    url.searchParams.set('dates', dates);
+    if (location) url.searchParams.set('location', location);
+    if (detailsParts.length > 0) url.searchParams.set('details', detailsParts.join('\n'));
+    return url.href;
+}
+
+function escapeIcsText(str) {
+    return safeText(str)
+        .replace(/\\/g, '\\\\')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,')
+        .replace(/\r?\n/g, '\\n');
+}
+
+function downloadEventIcs(event) {
+    const startObj = event.startDateObj || parseLocalDate(event.dateStart);
+    const endObj = event.endDateObj || parseLocalDate(event.dateEnd) || startObj;
+    if (!startObj) return;
+
+    const dtStart = formatCompactDate(startObj, 0);
+    const dtEnd = formatCompactDate(endObj, 1);
+    const nowStamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    const uid = `stationery-event-${dtStart}-${Math.random().toString(36).slice(2, 8)}@sarcherc.github.io`;
+    const location = [event.venue, event.address].filter(Boolean).join(', ');
+    const descLines = [];
+    if (event.host) descLines.push(`${tr('organizerPrefix', '主辦：')}${event.host}`);
+    if (event.remark) descLines.push(event.remark);
+    if (event.site) descLines.push(event.site);
+
+    const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//HK Indie Stationery Map//Events//ZH',
+        'CALSCALE:GREGORIAN',
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        `DTSTAMP:${nowStamp}`,
+        `DTSTART;VALUE=DATE:${dtStart}`,
+        `DTEND;VALUE=DATE:${dtEnd}`,
+        `SUMMARY:${escapeIcsText(event.name || tr('unnamedEvent', '未命名活動'))}`
+    ];
+    if (location) lines.push(`LOCATION:${escapeIcsText(location)}`);
+    if (descLines.length > 0) lines.push(`DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`);
+    const siteUrl = sanitizeUrl(event.site);
+    if (siteUrl) lines.push(`URL:${siteUrl}`);
+    lines.push('END:VEVENT', 'END:VCALENDAR');
+
+    const blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    const safeFileName = safeText(event.name || 'stationery-event')
+        .replace(/[\\/:*?"<>|]+/g, '-')
+        .slice(0, 50);
+    a.download = `${safeFileName || 'stationery-event'}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+
+    trackEvent('event_ics_download', { event_name: event.name || '' });
+    showToast(tr('icsDownloadedToast', '已下載日曆檔案（.ics）！'));
+}
+
+function buildEventPopupHtml(ev, idx) {
+    const title = escapeHtml(ev.name || tr('unnamedEvent', '未命名活動'));
+    const dateRange = escapeHtml(
+        ev.dateEnd && ev.dateEnd !== ev.dateStart
+            ? `${safeText(ev.dateStart)} – ${safeText(ev.dateEnd)}`
+            : safeText(ev.dateStart)
+    );
+    const venue = escapeHtml(ev.venue || '');
+    const address = escapeHtml(ev.address || '');
+    const remark = escapeHtml(ev.remark || '');
+    const gcalUrl = buildGoogleCalendarUrl(ev);
+    const mapUrl = sanitizeUrl(ev.mapSite);
+    const siteUrl = sanitizeUrl(ev.site);
+
+    const navBtn = mapUrl
+        ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="popup-nav-btn">${escapeHtml(tr('navBtn', 'Google Maps 導航'))}</a>`
+        : '';
+    const gcalBtn = gcalUrl
+        ? `<a href="${escapeHtml(gcalUrl)}" target="_blank" rel="noopener noreferrer" class="event-cal-pill">📅 ${escapeHtml(tr('addToGoogleCalBtn', 'Google 日曆'))}</a>`
+        : '';
+    const icsBtn = `<button type="button" class="event-cal-pill map-event-ics-btn" data-event-idx="${idx}">📥 ${escapeHtml(tr('downloadIcsBtn', '下載 .ics'))}</button>`;
+    const siteBtn = siteUrl
+        ? `<a href="${escapeHtml(siteUrl)}" target="_blank" rel="noopener noreferrer" class="popup-icon-btn" title="Official Website" aria-label="Official Website">${createIcon('web', '#1e88e5').outerHTML}</a>`
+        : '';
+
+    return `
+        <div class="shop-popup">
+            <h3 class="popup-title">${title}</h3>
+            <div class="popup-meta-row">
+                <span class="popup-event-badge">🎪 ${escapeHtml(tr('eventMapPopupBadge', '文創活動'))}</span>
+            </div>
+            <p class="popup-event-date">📅 ${dateRange} ${escapeHtml(ev.weekDay || '')}</p>
+            ${venue ? `<p class="popup-address"><strong>${venue}</strong></p>` : ''}
+            ${address ? `<p class="popup-address">${address}</p>` : ''}
+            ${remark ? `<p class="popup-remark">* ${remark}</p>` : ''}
+            <div class="event-cal-row">${gcalBtn}${icsBtn}</div>
+            <div class="popup-actions">${navBtn}${siteBtn}</div>
+        </div>
+    `;
+}
+
+function updateEventsOnMap(visibleEvents) {
+    const toggleBtn = document.getElementById('toggle-events-map-btn');
+    const geoEvents = (visibleEvents || []).filter(ev =>
+        Number.isFinite(parseFloat(ev.lat)) && Number.isFinite(parseFloat(ev.lng))
+    );
+
+    window._geoEvents = geoEvents;
+
+    if (toggleBtn) {
+        if (geoEvents.length > 0) {
+            toggleBtn.hidden = false;
+            toggleBtn.textContent = trFmt('showEventsOnMapBtn', { count: geoEvents.length }, `🎪 顯示近期活動 (${geoEvents.length})`);
+            toggleBtn.classList.toggle('active', showEventsOnMap);
+            toggleBtn.setAttribute('aria-pressed', showEventsOnMap ? 'true' : 'false');
+        } else {
+            toggleBtn.hidden = true;
+        }
+    }
+
+    if (typeof L === 'undefined' || !document.getElementById('leaflet-map')) return;
+    if (!myMap) initMap();
+    if (!eventsLayer) return;
+
+    eventsLayer.clearLayers();
+    eventMarkers = [];
+
+    if (!showEventsOnMap || geoEvents.length === 0) return;
+
+    const eventPinIcon = L.divIcon({
+        className: 'event-map-pin',
+        html: '<div class="event-pin-bubble" aria-hidden="true">🎪</div>',
+        iconSize: [36, 36],
+        iconAnchor: [18, 36],
+        popupAnchor: [0, -34]
+    });
+
+    geoEvents.forEach((ev, idx) => {
+        const lat = parseFloat(ev.lat);
+        const lng = parseFloat(ev.lng);
+        const marker = L.marker([lat, lng], { icon: eventPinIcon });
+        marker.bindPopup(() => buildEventPopupHtml(ev, idx));
+        marker.eventData = ev;
+        eventsLayer.addLayer(marker);
+        eventMarkers.push(marker);
+    });
+}
+
+function focusEventOnMap(ev) {
+    if (!ev) return;
+    const lat = parseFloat(ev.lat);
+    const lng = parseFloat(ev.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    if (!showEventsOnMap) {
+        showEventsOnMap = true;
+        updateEventsOnMap(window._visibleEvents || []);
+    }
+
+    switchTab('map');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    setTimeout(() => {
+        if (myMap) myMap.invalidateSize();
+        const target = eventMarkers.find(m => m.eventData === ev || m.eventData?.name === ev.name);
+        if (target && myMap) {
+            myMap.setView(target.getLatLng(), Math.max(myMap.getZoom(), 15), { animate: true });
+            target.openPopup();
+        }
+    }, 140);
+}
+
 function renderEvents(events) {
     window.rawEvents = events;
     const viewEventCards = document.getElementById('event-cards');
@@ -1830,6 +2383,7 @@ function renderEvents(events) {
 
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const MS_PER_DAY = 86400000;
 
     const visibleEvents = events.filter(ev => {
         const startObj = ev.startDateObj || parseLocalDate(ev.dateStart);
@@ -1843,6 +2397,9 @@ function renderEvents(events) {
         const dateB = b.startDateObj || parseLocalDate(b.dateStart) || new Date(8640000000000000);
         return dateA - dateB;
     });
+
+    window._visibleEvents = visibleEvents;
+    updateEventsOnMap(visibleEvents);
 
     if (visibleEvents.length === 0) {
         renderStatusBox(viewEventCards, { type: 'empty', message: tr('noEvents', '目前沒有即將舉行或進行中的活動。') });
@@ -1879,11 +2436,31 @@ function renderEvents(events) {
         const effectiveStart = startDateObj || endDateObj;
         const effectiveEnd = endDateObj || startDateObj;
 
-        if (effectiveStart && effectiveEnd && today >= effectiveStart && today <= effectiveEnd) {
-            const todayBadge = document.createElement('span');
-            todayBadge.textContent = 'TODAY';
-            todayBadge.className = 'today-badge today-badge-flash';
-            titleRow.appendChild(todayBadge);
+        if (effectiveStart && effectiveEnd) {
+            if (today >= effectiveStart && today <= effectiveEnd) {
+                const todayBadge = document.createElement('span');
+                todayBadge.textContent = 'TODAY';
+                todayBadge.className = 'today-badge today-badge-flash';
+                titleRow.appendChild(todayBadge);
+
+                const daysLeft = Math.round((effectiveEnd - today) / MS_PER_DAY);
+                const subBadge = document.createElement('span');
+                subBadge.className = 'event-countdown-badge';
+                subBadge.textContent = daysLeft === 0
+                    ? tr('eventEndsToday', '今日最後')
+                    : trFmt('eventDaysLeft', { days: daysLeft }, `剩餘 ${daysLeft} 天`);
+                titleRow.appendChild(subBadge);
+            } else if (effectiveStart > today) {
+                const daysUntil = Math.round((effectiveStart - today) / MS_PER_DAY);
+                if (daysUntil <= 30) {
+                    const upBadge = document.createElement('span');
+                    upBadge.className = 'event-countdown-badge';
+                    upBadge.textContent = daysUntil === 1
+                        ? tr('eventStartsTomorrow', '明日開始')
+                        : trFmt('eventStartsInDays', { days: daysUntil }, `${daysUntil} 天後開始`);
+                    titleRow.appendChild(upBadge);
+                }
+            }
         }
 
         const dateLine = document.createElement('div');
@@ -1930,10 +2507,58 @@ function renderEvents(events) {
             body.appendChild(remark);
         }
 
+        // Calendar export row (Google Calendar + .ics)
+        const gcalUrl = buildGoogleCalendarUrl(event);
+        if (gcalUrl) {
+            const calRow = document.createElement('div');
+            calRow.className = 'event-cal-row';
+
+            const aGcal = document.createElement('a');
+            aGcal.className = 'event-cal-pill';
+            aGcal.href = gcalUrl;
+            aGcal.target = '_blank';
+            aGcal.rel = 'noopener noreferrer';
+            aGcal.textContent = `📅 ${tr('addToGoogleCalBtn', 'Google 日曆')}`;
+            aGcal.addEventListener('click', (e) => {
+                e.stopPropagation();
+                trackEvent('event_gcal_click', { event_name: event.name || '' });
+            });
+            calRow.appendChild(aGcal);
+
+            const btnIcs = document.createElement('button');
+            btnIcs.type = 'button';
+            btnIcs.className = 'event-cal-pill';
+            btnIcs.textContent = `📥 ${tr('downloadIcsBtn', '下載 .ics')}`;
+            btnIcs.addEventListener('click', (e) => {
+                e.stopPropagation();
+                downloadEventIcs(event);
+            });
+            calRow.appendChild(btnIcs);
+
+            body.appendChild(calRow);
+        }
+
+        // Action links (View on Map if coords exist, Official Website)
+        const links = document.createElement('div');
+        links.className = 'links';
+
+        const hasEventCoords = Number.isFinite(parseFloat(event.lat)) && Number.isFinite(parseFloat(event.lng));
+        if (hasEventCoords) {
+            const btnMap = document.createElement('button');
+            btnMap.type = 'button';
+            btnMap.className = 'view-map-btn';
+            btnMap.title = tr('viewOnMapBtn', '在地圖查看');
+            btnMap.setAttribute('aria-label', btnMap.title);
+            btnMap.appendChild(createIcon('pin', '#6e380b'));
+            btnMap.addEventListener('click', (e) => {
+                e.stopPropagation();
+                focusEventOnMap(event);
+            });
+            links.appendChild(btnMap);
+        }
+
         const siteUrl = sanitizeUrl(event.site);
         if (siteUrl) {
-            const links = document.createElement('div');
-            links.className = 'links';
             const aSite = document.createElement('a');
             aSite.href = siteUrl;
             aSite.target = '_blank';
@@ -1942,6 +2567,9 @@ function renderEvents(events) {
             aSite.setAttribute('aria-label', 'Official Website');
             aSite.appendChild(createIcon('web', '#1e88e5'));
             links.appendChild(aSite);
+        }
+
+        if (links.children.length > 0) {
             body.appendChild(links);
         }
 
@@ -1951,7 +2579,7 @@ function renderEvents(events) {
         const mapUrl = sanitizeUrl(event.mapSite);
         if (mapUrl) {
             card.addEventListener('click', (e) => {
-                if (e.target.closest('.links a')) return;
+                if (e.target.closest('.links a, .links button, .event-cal-row a, .event-cal-row button')) return;
                 window.open(mapUrl, '_blank', 'noopener,noreferrer');
             });
             card.style.cursor = 'pointer';
@@ -1965,6 +2593,74 @@ function renderEvents(events) {
     viewEventCards.classList.add('active');
 }
 
+async function fetchLiveEventsFromSheet() {
+    const res = await fetchWithTimeout(EVENTS_SHEET_URL, {}, 8000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = parseGvizResponse(await res.text());
+    const table = data.table || {};
+    const rows = table.rows || [];
+
+    const { colMap, skipFirstRow } = buildColumnMap(
+        table,
+        {
+            name: ['name', 'event', '活動名稱', '名稱'],
+            dateStart: ['datestart', 'date_start', 'start date', '開始日期'],
+            dateEnd: ['dateend', 'date_end', 'end date', '結束日期'],
+            weekDay: ['weekday', '星期'],
+            venue: ['venue', '場地'],
+            address: ['address', '地址'],
+            mapSite: ['mapsite', 'map site', 'google map', 'google maps'],
+            host: ['host', 'organizer', '主辦'],
+            site: ['site', 'website', 'link', '網站'],
+            remark: ['remark', '備註'],
+            type: ['type', '類別'],
+            lat: ['lat', 'latitude'],
+            lng: ['lng', 'lon', 'longitude']
+        },
+        {
+            name: 0,
+            dateStart: 1,
+            dateEnd: 2,
+            weekDay: 3,
+            venue: 4,
+            address: 5,
+            mapSite: 6,
+            host: 7,
+            site: 8,
+            remark: 9,
+            type: 10,
+            lat: 11,
+            lng: 12
+        }
+    );
+
+    const dataRows = skipFirstRow ? rows.slice(1) : rows;
+    return dataRows
+        .map(row => {
+            const startCell = parseGvizDateCell(row?.c?.[colMap.dateStart]);
+            const endCell = parseGvizDateCell(row?.c?.[colMap.dateEnd]);
+            return {
+                name: readCellStr(row, colMap.name),
+                dateStart: startCell.display,
+                dateEnd: endCell.display,
+                date_end: endCell.display,
+                startDateObj: startCell.dateObj,
+                endDateObj: endCell.dateObj,
+                weekDay: readCellStr(row, colMap.weekDay),
+                venue: readCellStr(row, colMap.venue),
+                address: readCellStr(row, colMap.address),
+                mapSite: readCellStr(row, colMap.mapSite),
+                host: readCellStr(row, colMap.host),
+                site: readCellStr(row, colMap.site),
+                remark: readCellStr(row, colMap.remark),
+                type: readCellStr(row, colMap.type),
+                lat: readCellStr(row, colMap.lat),
+                lng: readCellStr(row, colMap.lng)
+            };
+        })
+        .filter(ev => ev.name && ev.name !== '--');
+}
+
 async function loadEvents() {
     const viewEventCards = document.getElementById('event-cards');
     if (!viewEventCards) return;
@@ -1973,65 +2669,23 @@ async function loadEvents() {
     renderEvents([]);
 
     try {
-        const res = await fetch(EVENTS_SHEET_URL);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = parseGvizResponse(await res.text());
-        const table = data.table || {};
-        const rows = table.rows || [];
-
-        const { colMap, skipFirstRow } = buildColumnMap(
-            table,
-            {
-                name: ['name', 'event', '活動名稱', '名稱'],
-                dateStart: ['datestart', 'date_start', 'start date', '開始日期'],
-                dateEnd: ['dateend', 'date_end', 'end date', '結束日期'],
-                weekDay: ['weekday', '星期'],
-                venue: ['venue', '場地'],
-                address: ['address', '地址'],
-                mapSite: ['mapsite', 'map site', 'google map', 'google maps'],
-                host: ['host', 'organizer', '主辦'],
-                site: ['site', 'website', 'link', '網站'],
-                remark: ['remark', '備註'],
-                type: ['type', '類別']
-            },
-            {
-                name: 0,
-                dateStart: 1,
-                dateEnd: 2,
-                weekDay: 3,
-                venue: 4,
-                address: 5,
-                mapSite: 6,
-                host: 7,
-                site: 8,
-                remark: 9,
-                type: 10
-            }
-        );
-
-        const dataRows = skipFirstRow ? rows.slice(1) : rows;
-        const parsed = dataRows
-            .map(row => {
-                const startCell = parseGvizDateCell(row?.c?.[colMap.dateStart]);
-                const endCell = parseGvizDateCell(row?.c?.[colMap.dateEnd]);
-                return {
-                    name: readCellStr(row, colMap.name),
-                    dateStart: startCell.display,
-                    dateEnd: endCell.display,
-                    date_end: endCell.display,
-                    startDateObj: startCell.dateObj,
-                    endDateObj: endCell.dateObj,
-                    weekDay: readCellStr(row, colMap.weekDay),
-                    venue: readCellStr(row, colMap.venue),
-                    address: readCellStr(row, colMap.address),
-                    mapSite: readCellStr(row, colMap.mapSite),
-                    host: readCellStr(row, colMap.host),
-                    site: readCellStr(row, colMap.site),
-                    remark: readCellStr(row, colMap.remark),
-                    type: readCellStr(row, colMap.type)
-                };
-            })
-            .filter(ev => ev.name && ev.name !== '--');
+        let parsed = null;
+        try {
+            parsed = await fetchLiveEventsFromSheet();
+        } catch (liveErr) {
+            console.warn('Live events sheet unavailable, falling back to static cache:', liveErr);
+            const cacheRes = await fetch(STATIC_EVENTS_URL);
+            if (!cacheRes.ok) throw liveErr;
+            const cachedPayload = await cacheRes.json();
+            const rawList = Array.isArray(cachedPayload?.events) ? cachedPayload.events : [];
+            parsed = rawList
+                .map(ev => ({
+                    ...ev,
+                    startDateObj: parseLocalDate(ev.dateStart),
+                    endDateObj: parseLocalDate(ev.dateEnd || ev.date_end)
+                }))
+                .filter(ev => ev.name && ev.name !== '--');
+        }
 
         eventsLoadState = 'loaded';
         renderEvents(parsed);
@@ -2102,6 +2756,16 @@ function initIndexPage() {
             return;
         }
 
+        const eventIcsBtn = e.target.closest('.map-event-ics-btn');
+        if (eventIcsBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const idx = parseInt(eventIcsBtn.getAttribute('data-event-idx'), 10);
+            const ev = (window._geoEvents || [])[idx];
+            if (ev) downloadEventIcs(ev);
+            return;
+        }
+
         const trackedLink = e.target.closest('[data-track]');
         if (trackedLink) {
             const trackType = trackedLink.getAttribute('data-track');
@@ -2139,6 +2803,43 @@ function initIndexPage() {
             }
         });
     });
+
+    // Phase 3: Curated Trails drawer, Surprise Me Gacha, and Event Map Layer toggle
+    const trailsToggleBtn = document.getElementById('trails-toggle-btn');
+    const trailsDrawer = document.getElementById('trails-drawer');
+    const trailsCloseBtn = document.getElementById('trails-close-btn');
+    const activeTrailExit = document.getElementById('active-trail-exit');
+    const surpriseMeBtn = document.getElementById('surprise-me-btn');
+    const toggleEventsMapBtn = document.getElementById('toggle-events-map-btn');
+
+    if (trailsToggleBtn && trailsDrawer) {
+        trailsToggleBtn.addEventListener('click', () => {
+            const willOpen = trailsDrawer.hidden;
+            trailsDrawer.hidden = !willOpen;
+            trailsToggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            if (willOpen) renderTrailsDrawer();
+            if (myMap) setTimeout(() => myMap.invalidateSize(), 100);
+        });
+    }
+    if (trailsCloseBtn && trailsDrawer && trailsToggleBtn) {
+        trailsCloseBtn.addEventListener('click', () => {
+            trailsDrawer.hidden = true;
+            trailsToggleBtn.setAttribute('aria-expanded', 'false');
+            if (myMap) setTimeout(() => myMap.invalidateSize(), 100);
+        });
+    }
+    if (activeTrailExit) {
+        activeTrailExit.addEventListener('click', () => clearActiveTrail());
+    }
+    if (surpriseMeBtn) {
+        surpriseMeBtn.addEventListener('click', triggerSurpriseMe);
+    }
+    if (toggleEventsMapBtn) {
+        toggleEventsMapBtn.addEventListener('click', () => {
+            showEventsOnMap = !showEventsOnMap;
+            updateEventsOnMap(window._visibleEvents || []);
+        });
+    }
 
     // Search inputs (synced between Map & Store Directory)
     if (shopSearchInput) {
@@ -2350,6 +3051,8 @@ function initIndexPage() {
                 userMarker.setPopupContent(`<div class="user-location-popup">${escapeHtml(tr('youAreHere', '你喺呢度！'))}</div>`);
             }
             updateSharedListBanner();
+            renderTrailsDrawer();
+            renderActiveTrailBar();
             if (shopsLoadState === 'loaded') {
                 updateDropdowns();
                 applyAndRender();
@@ -2367,6 +3070,20 @@ function initIndexPage() {
 
     loadShops();
     loadEvents();
+
+    // Register PWA Service Worker for offline support
+    if (
+        'serviceWorker' in navigator &&
+        (window.location.protocol === 'https:' ||
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1')
+    ) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js').catch(() => {
+                // Ignore SW registration failure in restricted environments
+            });
+        });
+    }
 }
 
 document.addEventListener('DOMContentLoaded', initIndexPage);

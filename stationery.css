@@ -209,6 +209,10 @@ header {
     position: relative;
 }
 
+.map-stage {
+    position: relative;
+}
+
 .map-embed {
     height: 70vh;
     min-height: 420px;
@@ -218,6 +222,351 @@ header {
     width: 100%;
     height: 100%;
     z-index: 1;
+}
+
+/* --- Map Quick Bar (Trails / Surprise Me / Events Toggle) --- */
+.map-quick-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 20px;
+    background: var(--warm-bg);
+    border-bottom: 1px solid var(--warm-border);
+}
+
+.map-quick-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--warm-border);
+    background: #fff;
+    color: var(--primary-dark);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.map-quick-btn[hidden] {
+    display: none;
+}
+
+.map-quick-btn:hover {
+    border-color: var(--primary);
+    background: #fdf6ec;
+}
+
+.map-quick-btn.active {
+    background: var(--primary-dark);
+    border-color: var(--primary-dark);
+    color: #fff;
+}
+
+/* --- Curated Trails Drawer --- */
+.trails-drawer {
+    background: #fdf9f3;
+    border-bottom: 1px solid var(--warm-border);
+    padding: 14px 20px 18px;
+}
+
+.trails-drawer[hidden] {
+    display: none;
+}
+
+.trails-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.trails-drawer-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--primary-dark);
+}
+
+.trails-close-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--warm-border);
+    background: #fff;
+    color: var(--ink);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.trails-close-btn:hover {
+    border-color: var(--primary);
+}
+
+.trails-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 10px;
+}
+
+.trail-card {
+    text-align: left;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--warm-border);
+    background: #fff;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+
+.trail-card:hover {
+    border-color: var(--primary);
+    box-shadow: 0 3px 12px rgba(110, 56, 11, 0.1);
+    transform: translateY(-1px);
+}
+
+.trail-card.is-active {
+    border-color: var(--primary-dark);
+    background: #fff8ee;
+    box-shadow: 0 0 0 2px rgba(166, 98, 43, 0.22);
+}
+
+.trail-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.trail-area-badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--primary-dark);
+    background: #f5ece2;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.trail-count-badge {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.trail-card-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.trail-card-desc {
+    font-size: 12.5px;
+    color: #5c4c3f;
+    line-height: 1.45;
+}
+
+/* --- Active Trail Banner --- */
+.active-trail-bar {
+    background: #fff6e6;
+    border-bottom: 1px solid #dfb982;
+    padding: 12px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.active-trail-bar[hidden] {
+    display: none;
+}
+
+.active-trail-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.active-trail-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.active-trail-desc {
+    font-size: 12.5px;
+    color: #6b5442;
+}
+
+.active-trail-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.trail-gmaps-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--primary-dark);
+    color: #fff;
+    text-decoration: none;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.trail-gmaps-btn:hover {
+    opacity: 0.9;
+}
+
+.trail-exit-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--primary-dark);
+    background: #fff;
+    color: var(--primary-dark);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.trail-exit-btn:hover {
+    background: var(--primary-dark);
+    color: #fff;
+}
+
+.active-trail-stops {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.trail-stop-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid #d4b287;
+    background: #fff;
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.trail-stop-chip:hover {
+    background: #f5ece2;
+    border-color: var(--primary-dark);
+}
+
+/* --- Events Calendar Export, Countdown & Map Pin --- */
+.event-countdown-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #fff0db;
+    border: 1px solid #e6c28c;
+    color: #8f4700;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.event-cal-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    margin-bottom: 6px;
+}
+
+.event-cal-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--warm-border);
+    background: var(--warm-bg);
+    color: var(--primary-dark) !important;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.event-cal-pill:hover {
+    background: #f0e4d8;
+    border-color: var(--primary);
+}
+
+.event-map-pin {
+    background: transparent;
+    border: none;
+}
+
+.event-pin-bubble {
+    width: 34px;
+    height: 34px;
+    border-radius: 50% 50% 50% 4px;
+    transform: rotate(-45deg);
+    background: linear-gradient(135deg, #e53935, #d35400);
+    border: 2px solid #fff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+}
+
+.popup-event-badge {
+    display: inline-block;
+    background: #fde8e8;
+    color: #b71c1c;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.popup-event-date {
+    margin: 0 0 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #c62828;
+}
+
+/* --- Popup Outdated Info Report Link --- */
+.popup-report-row {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(110, 56, 11, 0.2);
+    text-align: right;
+}
+
+.popup-report-link {
+    font-size: 11px;
+    color: #8c7662 !important;
+    text-decoration: none;
+}
+
+.popup-report-link:hover {
+    color: var(--primary-dark) !important;
+    text-decoration: underline;
 }
 
 /* --- Shared List Banner --- */
@@ -1438,6 +1787,28 @@ select:focus-visible,
     .shared-list-banner {
         padding: 10px 14px;
         font-size: 13px;
+    }
+
+    .map-quick-bar {
+        padding: 8px 12px;
+        gap: 6px;
+    }
+
+    .map-quick-btn {
+        padding: 6px 11px;
+        font-size: 12.5px;
+    }
+
+    .trails-drawer {
+        padding: 12px 14px 14px;
+    }
+
+    .trails-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .active-trail-bar {
+        padding: 10px 14px;
     }
 
     .map-filter-bar {
