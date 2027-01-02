@@ -728,6 +728,14 @@ function initMap() {
     if (userCoords) {
         updateUserLocationMarker(userCoords.lat, userCoords.lng, false);
     }
+
+    myMap.on('popupopen', (e) => {
+        const el = e.popup?.getElement?.();
+        const img = el?.querySelector?.('.popup-logo');
+        if (img && !img.complete) {
+            img.addEventListener('load', () => e.popup.update(), { once: true });
+        }
+    });
 }
 
 function buildPopupHtml(s) {
@@ -841,7 +849,10 @@ function updateMap(shops) {
         const selectedIcon = categoryIcons[rawCategory] || categoryIcons['default'];
         const marker = L.marker([lat, lng], { icon: selectedIcon });
 
-        marker.bindPopup(() => buildPopupHtml(s));
+        marker.bindPopup(() => buildPopupHtml(s), {
+            autoPanPaddingTopLeft: L.point(16, 100),
+            autoPanPaddingBottomRight: L.point(16, 20)
+        });
         marker.shopData = s;
         markersLayer.addLayer(marker);
         allMarkers.push(marker);
@@ -1003,7 +1014,7 @@ function focusShopOnMap(shop) {
         const targetMarker = allMarkers.find(m => m.shopData && m.shopData._key === shop._key);
         if (targetMarker && myMap && markersLayer) {
             markersLayer.zoomToShowLayer(targetMarker, () => {
-                myMap.setView(targetMarker.getLatLng(), Math.max(myMap.getZoom(), 16), { animate: true });
+                myMap.setView(targetMarker.getLatLng(), Math.max(myMap.getZoom(), 16), { animate: false });
                 targetMarker.openPopup();
             });
         }
@@ -1996,7 +2007,7 @@ function handleInitialDeepLink() {
     const targetMarker = allMarkers.find(m => m.shopData && m.shopData._key === targetShop._key);
     if (targetMarker && myMap && markersLayer) {
         markersLayer.zoomToShowLayer(targetMarker, () => {
-            myMap.setView(targetMarker.getLatLng(), Math.max(myMap.getZoom(), 16));
+            myMap.setView(targetMarker.getLatLng(), Math.max(myMap.getZoom(), 16), { animate: false });
             targetMarker.openPopup();
         });
     }
